@@ -1,0 +1,214 @@
+<div class="login-page">
+
+  <header class="login-header">
+
+    <a class="brand" routerLink="/login" aria-label="LIFTR home">
+      LIFTR<span>.</span>
+    </a>
+
+    <button
+      type="button"
+      class="theme-switch"
+      role="switch"
+      [attr.aria-checked]="theme() === 'light'"
+      [attr.aria-label]="theme() === 'dark'
+        ? 'Switch to light theme'
+        : 'Switch to dark theme'"
+      (click)="toggleTheme()"
+    >
+      <span class="theme-icon" aria-hidden="true">
+        {{ theme() === 'dark' ? '☾' : '☀' }}
+      </span>
+
+      <span class="switch-track" aria-hidden="true">
+        <span class="switch-thumb"></span>
+      </span>
+    </button>
+
+  </header>
+
+  <main class="login-main">
+
+    <!-- Login Form -->
+    <section class="login-card" aria-labelledby="login-title">
+
+      <div class="login-intro">
+        <p class="eyebrow">WELCOME TO LIFTR</p>
+
+        
+
+        <p class="login-description">
+          Sign in to continue your fitness journey.
+        </p>
+      </div>
+
+      <form
+        class="login-form"
+        [formGroup]="loginForm"
+        (ngSubmit)="onSubmit()"
+        novalidate
+      >
+
+        <!-- Email -->
+        <div class="form-field">
+
+          <label for="email">Email address</label>
+
+          <input
+            id="email"
+            type="email"
+            formControlName="email"
+            placeholder="Enter your email"
+            autocomplete="email"
+            (focus)="onInputFocus()"
+            (blur)="onInputBlur()"
+            [attr.aria-invalid]="emailControl.invalid && emailControl.touched"
+            [attr.aria-describedby]="emailControl.touched ? 'email-error' : null"
+          />
+
+          @if (emailControl.touched && emailControl.hasError('required')) {
+            <span class="field-error" id="email-error">
+              Email address is required.
+            </span>
+          } @else if (emailControl.touched && emailControl.hasError('email')) {
+            <span class="field-error" id="email-error">
+              Enter a valid email address.
+            </span>
+          }
+
+        </div>
+
+        <!-- Password -->
+        <div class="form-field">
+
+          <div class="password-label">
+            <label for="password">Password</label>
+
+            <a routerLink="/forgot-password" class="forgot-link">
+              Forgot password?
+            </a>
+          </div>
+
+          <div class="password-input">
+
+            <input
+              id="password"
+              [type]="passwordVisible() ? 'text' : 'password'"
+              formControlName="password"
+              placeholder="Enter your password"
+              autocomplete="current-password"
+              (focus)="onInputFocus()"
+              (blur)="onInputBlur()"
+              [attr.aria-invalid]="passwordControl.invalid && passwordControl.touched"
+              [attr.aria-describedby]="passwordControl.touched ? 'password-error' : null"
+            />
+
+            <button
+              type="button"
+              class="password-toggle"
+              (click)="togglePasswordVisibility()"
+              [attr.aria-label]="passwordVisible() ? 'Hide password' : 'Show password'"
+            >
+              {{ passwordVisible() ? 'Hide' : 'Show' }}
+            </button>
+
+          </div>
+
+          @if (passwordControl.touched && passwordControl.hasError('required')) {
+            <span class="field-error" id="password-error">
+              Password is required.
+            </span>
+          } @else if (passwordControl.touched && passwordControl.hasError('minlength')) {
+            <span class="field-error" id="password-error">
+              Password must be at least 8 characters.
+            </span>
+          }
+
+        </div>
+
+        @if (loginError()) {
+  <p class="field-error" role="alert">
+    {{ loginError() }}
+  </p>
+}
+
+<button
+  type="submit"
+  class="submit-button"
+  [disabled]="isSubmitting()"
+>
+  @if (isSubmitting()) {
+    <span class="button-content">
+      <span class="loading-spinner"></span>
+      Signing in...
+    </span>
+  } @else {
+    Sign in →
+  }
+</button>
+
+      </form>
+
+      <div class="form-divider" aria-hidden="true">
+        <span></span>
+        <p>OR</p>
+        <span></span>
+      </div>
+
+      <button type="button" class="google-button" disabled>
+        <span class="google-mark" aria-hidden="true">G</span>
+        Continue with Google
+        <span class="coming-soon">Coming soon</span>
+      </button>
+
+      <p class="signup-prompt">
+        Don't have an account?
+        <a routerLink="/register">Create account</a>
+      </p>
+
+      <p class="login-footer">
+        By continuing, you agree to LIFTR's Terms of Service
+        and Privacy Policy.
+      </p>
+
+    </section>
+
+
+<!-- <aside
+  class="mascot-area"
+  [class.is-watching]="mascotState() === 'watching'"
+  [class.is-angry]="mascotState() === 'angry'"
+  [class.is-celebrating]="mascotState() === 'celebrating'"
+  aria-label="LIFTR workout partners"
+>
+
+  <div class="mascot-pair">
+
+    <img
+  class="mascot"
+  src="/images/liftr-mascots.png"
+  alt="LIFTR gym hamster and muscular cat"
+/>
+
+  </div>
+
+  <p class="mascot-caption" aria-live="polite">
+
+    @if (mascotState() === 'watching') {
+      Hey! We're watching you!
+    } @else if (mascotState() === 'angry') {
+      Oops! Check your details!
+    } @else if (mascotState() === 'celebrating') {
+      Awesome! Let's get stronger!
+    } @else {
+      Time to get stronger!
+    }
+
+  </p>
+
+</aside> -->
+
+
+  </main>
+
+</div>

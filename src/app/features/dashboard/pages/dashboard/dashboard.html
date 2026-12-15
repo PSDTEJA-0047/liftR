@@ -1,0 +1,589 @@
+
+<div class="dashboard-page">
+
+  <!-- Header -->
+  <header class="dashboard-header">
+    <div class="header-inner">
+
+      <a class="brand" routerLink="/dashboard">
+        <span class="brand-mark">L</span>
+        <span>LIFTR</span>
+      </a>
+
+      <div class="header-right">
+        <span class="header-greeting">Your training space</span>
+
+        <!-- LIFTR AI BUTTON AND TOOLTIP -->
+        <div class="ai-assistant-wrapper">
+
+          <button
+            type="button"
+            class="ai-plan-button"
+            [class.ai-active]="aiOpen()"
+            (click)="toggleAiAssistant()"
+            aria-label="Open LIFTR AI"
+            [attr.aria-expanded]="aiOpen()"
+            title="LIFTR AI">
+
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1-2.1"/>
+              <circle cx="12" cy="12" r="4"/>
+            </svg>
+
+            <span>AI</span>
+          </button>
+
+          @if (aiOpen()) {
+            <section class="ai-tooltip">
+
+              <!-- AI Header -->
+              <div class="ai-tooltip-header">
+                <div class="ai-tooltip-brand">
+                  <span class="ai-sparkle">✦</span>
+
+                  <div>
+                    <strong>LIFTR AI</strong>
+                    <small>Your fitness assistant</small>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  class="ai-close-button"
+                  (click)="closeAiAssistant()"
+                  aria-label="Close LIFTR AI">
+                  ×
+                </button>
+              </div>
+
+              <!-- Home Options -->
+              @if (aiMode() === 'home') {
+                <div class="ai-home-content">
+
+                  <p>What can I help you with?</p>
+
+                  <div class="ai-options">
+
+                    <button
+                      type="button"
+                      (click)="setAiMode('chat')">
+                      <span>💬</span>
+                      <span>Ask anything</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      (click)="startWorkoutCreation()">
+                      <span>🏋</span>
+                      <span>Create plan</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      (click)="setAiMode('analyse')">
+                      <span>⌕</span>
+                      <span>Analyse plan</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      (click)="setAiMode('upload')">
+                      <span>↑</span>
+                      <span>Upload file</span>
+                    </button>
+
+                  </div>
+                </div>
+              }
+
+              <!-- Chat and Workout Creation -->
+              @if (aiMode() === 'chat' || aiMode() === 'create') {
+                <div class="ai-chat-content">
+
+                  <div class="ai-chat-toolbar">
+                    <button
+                      type="button"
+                      (click)="setAiMode('home')">
+                      ← Back
+                    </button>
+
+                    <button
+                      type="button"
+                      (click)="clearAiConversation()"
+                      [disabled]="aiLoading()">
+                      Clear chat
+                    </button>
+                  </div>
+
+                  <!-- Messages -->
+                  <div class="ai-messages">
+
+                    @if (messages().length === 0) {
+                      <div class="ai-welcome-message">
+                        <span>✦ LIFTR AI</span>
+
+                        <p>
+                          {{ aiMode() === 'create'
+                            ? 'Let us build your workout plan. Tell me about your goals and experience.'
+                            : 'Hi! Ask me about workouts, food, nutrition, recovery or anything fitness related.' }}
+                        </p>
+                      </div>
+                    }
+
+                    @for (message of messages(); track $index) {
+                      <div
+                        class="ai-message"
+                        [class.ai-user-message]="message.role === 'user'"
+                        [class.ai-response-message]="message.role === 'model'">
+
+                        <strong>
+                          {{ message.role === 'user' ? 'You' : '✦ LIFTR AI' }}
+                        </strong>
+
+                        <p>{{ message.text }}</p>
+                      </div>
+                    }
+
+                    @if (aiLoading()) {
+                      <div class="ai-thinking">
+                        LIFTR AI is thinking...
+                      </div>
+                    }
+
+                  </div>
+
+                  <!-- Chat Input -->
+                  <div class="ai-chat-input">
+
+                    <textarea
+                      placeholder="Ask LIFTR anything..."
+                      [value]="question()"
+                      (input)="onQuestionInput($event)"
+                      (keydown.enter)="sendAiMessage(); $event.preventDefault()"
+                      [disabled]="aiLoading()"
+                      rows="2">
+                    </textarea>
+
+                    <button
+                      type="button"
+                      (click)="sendAiMessage()"
+                      [disabled]="aiLoading() || !question().trim()"
+                      aria-label="Send message">
+                      ↑
+                    </button>
+
+                  </div>
+
+                </div>
+              }
+
+              <!-- Workout Plan Analysis -->
+              @if (aiMode() === 'analyse') {
+                <div class="ai-tool-content">
+
+                  <button
+                    class="ai-back-button"
+                    type="button"
+                    (click)="setAiMode('home')">
+                    ← Back
+                  </button>
+
+                  <h3>Analyse workout</h3>
+
+                  <p>
+                    Paste your existing workout programme below.
+                    LIFTR AI will review your training structure.
+                  </p>
+
+                  <textarea
+                    class="ai-plan-textarea"
+                    placeholder="Paste exercises, sets, reps and training days..."
+                    [value]="planText()"
+                    (input)="onPlanInput($event)">
+                  </textarea>
+
+                  <button
+                    type="button"
+                    class="ai-primary-button"
+                    (click)="analyseWorkout()"
+                    [disabled]="aiLoading() || !planText().trim()">
+
+                    @if (aiLoading()) {
+                      Analysing...
+                    } @else {
+                      ✦ Analyse workout
+                    }
+
+                  </button>
+
+                </div>
+              }
+
+              <!-- File Upload -->
+              @if (aiMode() === 'upload') {
+                <div class="ai-tool-content">
+
+                  <button
+                    class="ai-back-button"
+                    type="button"
+                    (click)="setAiMode('home')">
+                    ← Back
+                  </button>
+
+                  <h3>Upload workout plan</h3>
+
+                  <p>
+                    Select an existing workout file to get started.
+                  </p>
+
+                  <label class="ai-upload-area">
+
+                    <span>↑</span>
+                    <strong>Choose a file</strong>
+
+                    <small>
+                      Word, Excel, PDF or image
+                    </small>
+
+                    <input
+                      type="file"
+                      accept=".doc,.docx,.xls,.xlsx,.pdf,.jpg,.jpeg,.png"
+                      (change)="onFileSelected($event)">
+
+                  </label>
+
+                  @if (selectedFile()) {
+                    <div class="ai-selected-file">
+
+                      <span>{{ selectedFile()?.name }}</span>
+
+                      <button
+                        type="button"
+                        (click)="clearSelectedFile()"
+                        aria-label="Remove selected file">
+                        ×
+                      </button>
+
+                    </div>
+
+                    <p class="ai-upload-note">
+                      File selected. File extraction and AI analysis
+                      will be connected in the next step.
+                    </p>
+                  }
+
+                </div>
+              }
+
+              <!-- Error Message -->
+              @if (aiError()) {
+                <p class="ai-error">{{ aiError() }}</p>
+              }
+
+              <!-- Footer -->
+              <div class="ai-tooltip-footer">
+                Powered by LIFTR AI
+              </div>
+
+            </section>
+          }
+
+        </div>
+        <!-- END LIFTR AI -->
+
+        <!-- Profile -->
+        <div class="profile-wrapper">
+
+          <button
+            type="button"
+            class="profile-button"
+            (click)="toggleProfileMenu()"
+            aria-label="Open profile menu">
+
+            <span class="profile-avatar">
+              {{ userName().charAt(0).toUpperCase() }}
+            </span>
+
+            <span class="profile-name">{{ userName() }}</span>
+            <span class="chevron"></span>
+
+          </button>
+
+          @if (profileMenuOpen()) {
+            <div class="profile-menu">
+
+              <div class="profile-menu-user">
+                <strong>{{ userName() }}</strong>
+                <span>{{ userEmail() }}</span>
+              </div>
+
+              <button
+                type="button"
+                (click)="logout()">
+                <span>↪</span>
+                Sign out
+              </button>
+
+            </div>
+          }
+
+        </div>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="dashboard-container">
+
+    <!-- Welcome -->
+    <section class="welcome-section">
+
+      <div>
+        <p class="eyebrow">YOUR FITNESS JOURNEY</p>
+
+       <h1>
+  {{ timeGreeting() }}, {{ userName() }}
+  <span>👋</span>
+</h1>
+
+        <section class="motivation-card">
+
+
+  <div class="motivation-content">
+
+    @if (motivationLoading()) {
+      <p class="motivation-quote">
+        Your coach is preparing today's motivation...
+      </p>
+    } @else {
+      <p class="motivation-quote">
+        "{{ dailyMotivation() }}"
+      </p>
+    }
+
+
+  </div>
+
+</section>
+
+      </div>
+
+    </section>
+
+
+
+
+    <!-- Today's Workout -->
+    <section class="today-section">
+
+      <div class="section-heading">
+
+        <div>
+          <p class="eyebrow">YOUR FOCUS</p>
+          <h2>Today's workout</h2>
+
+          <p class="date-label">
+            {{ getFormattedDate(todayWorkout().date) }}
+          </p>
+        </div>
+
+        <span class="today-badge">TODAY</span>
+
+      </div>
+
+      <div class="today-workout-card">
+
+        <div class="workout-card-content">
+
+          <div class="workout-icon">
+            @if (todayWorkout().isRestDay) {
+              <span>☾</span>
+            } @else {
+              <span>🏋</span>
+            }
+          </div>
+
+          <div class="workout-details">
+
+            <span class="workout-category">
+              {{ todayWorkout().isRestDay ? 'RECOVERY DAY' : 'TRAINING DAY' }}
+            </span>
+
+            <h3>{{ todayWorkout().workout }}</h3>
+
+            <p>{{ todayWorkout().focus }}</p>
+
+            <div class="workout-meta">
+
+              @if (!todayWorkout().isRestDay) {
+                <span>◷ {{ todayWorkout().duration }}</span>
+                <span>▤ {{ todayWorkout().exercises }} exercises</span>
+              } @else {
+                <span>Take time to recover and recharge</span>
+              }
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- Training Streak -->
+    <section class="streak-card">
+
+      <div class="streak-icon">🔥</div>
+
+      <div class="streak-content">
+        <h3>Your training streak</h3>
+
+        <p>
+          Complete your workouts to build your streak.
+          Your planned rest day won't break it.
+        </p>
+      </div>
+
+      <div class="streak-value">
+        <strong>1</strong>
+        <span>Days</span>
+      </div>
+
+    </section>
+
+    <!-- Upcoming Days -->
+    <section class="schedule-section">
+
+      <div class="schedule-heading">
+
+        <div>
+          <p class="eyebrow">PLAN AHEAD</p>
+          <h2>Your next 7 days</h2>
+
+          <p class="schedule-subtitle">
+            Select a day to preview its workout.
+          </p>
+        </div>
+
+        <div class="rest-day-control">
+
+          <label for="restDay">Rest day</label>
+
+          <select
+            id="restDay"
+            [value]="restDay()"
+            (change)="onRestDayChange($event)">
+
+            @for (day of restDayOptions; track day) {
+              <option [value]="day">{{ day }}</option>
+            }
+
+          </select>
+
+        </div>
+
+      </div>
+
+      <!-- Date Selector -->
+      <div class="date-selector">
+
+        @for (day of days(); track day.date.toISOString(); let i = $index) {
+
+          <button
+            type="button"
+            class="date-item"
+            [class.active]="selectedDayIndex() === i"
+            [class.today]="day.isToday"
+            [class.rest-day]="day.isRestDay"
+            (click)="selectDay(i)">
+
+            <span class="date-day">{{ day.dayShort }}</span>
+
+            <span class="date-number">{{ day.dateNumber }}</span>
+
+            <span class="date-indicator">
+
+              @if (day.isRestDay) {
+                <span class="rest-indicator">REST</span>
+              } @else if (day.isToday) {
+                <span class="today-indicator"></span>
+              } @else {
+                <span class="workout-indicator"></span>
+              }
+
+            </span>
+
+          </button>
+
+        }
+
+      </div>
+
+      <!-- Selected Day Preview -->
+      @if (showWorkoutPreview()) {
+
+        <div class="workout-preview">
+
+          <div class="preview-top">
+
+            <span class="preview-label">
+              {{ selectedDay().dayName }} · {{ selectedDay().dateNumber }}
+            </span>
+
+            <span
+              class="preview-status"
+              [class.recovery-status]="selectedDay().isRestDay">
+
+              {{ selectedDay().isRestDay ? 'REST DAY' : 'UPCOMING' }}
+
+            </span>
+
+          </div>
+
+          <div class="preview-body">
+
+            <div class="preview-icon">
+              {{ selectedDay().isRestDay ? '☾' : '🏋' }}
+            </div>
+
+            <div class="preview-details">
+
+              <h3>{{ selectedDay().workout }}</h3>
+              <p>{{ selectedDay().focus }}</p>
+
+              @if (!selectedDay().isRestDay) {
+
+                <div class="preview-meta">
+                  <span>◷ {{ selectedDay().duration }}</span>
+                  <span>▤ {{ selectedDay().exercises }} exercises</span>
+                </div>
+
+              } @else {
+
+                <div class="preview-meta">
+                  <span>Recovery and mobility</span>
+                </div>
+
+              }
+
+            </div>
+
+          </div>
+
+        </div>
+
+      }
+
+    </section>
+
+    <!-- Footer -->
+    <footer class="dashboard-footer">
+      <span>LIFTR</span>
+      <span>Build strength. Stay consistent.</span>
+    </footer>
+
+  </main>
+</div>

@@ -1,0 +1,642 @@
+
+/* =====================================================
+   LIFTR - LOGIN PAGE
+   Olive Grey Design System
+   Responsive | Interactive Mascots
+===================================================== */
+
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+/* =====================================================
+   1. PAGE LAYOUT
+===================================================== */
+
+.login-page {
+  min-height: 100vh;
+  padding: 28px clamp(20px, 6vw, 88px);
+  background: var(--color-background);
+  color: var(--color-text);
+  transition: background-color 250ms ease, color 250ms ease;
+}
+
+/* =====================================================
+   2. HEADER
+===================================================== */
+
+.login-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.brand {
+  color: var(--color-text);
+  font-size: 28px;
+  font-weight: 750;
+  letter-spacing: -1.5px;
+  text-decoration: none;
+
+  span {
+    color: var(--color-primary);
+  }
+}
+
+/* =====================================================
+   3. THEME SWITCH
+===================================================== */
+
+.theme-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 30px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background 200ms ease;
+
+  &:hover {
+    background: var(--color-surface-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+}
+
+.theme-icon {
+  width: 20px;
+  text-align: center;
+}
+
+.switch-track {
+  display: flex;
+  align-items: center;
+  width: 42px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--color-primary);
+}
+
+.switch-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transition: transform 200ms ease;
+}
+
+.theme-switch[aria-checked="true"] .switch-thumb {
+  transform: translateX(18px);
+}
+
+/* =====================================================
+   4. MAIN CONTENT
+===================================================== */
+
+.login-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(28px, 5vw, 76px);
+  width: 100%;
+  min-height: calc(100vh - 100px);
+  
+}
+
+/* =====================================================
+   5. LOGIN CARD
+===================================================== */
+
+.login-card {
+  flex: 0 1 440px;
+  width: 100%;
+  max-width: 440px;
+  padding: 38px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: 0 18px 55px rgb(0 0 0 / 10%);
+  transition: background-color 250ms ease, border-color 250ms ease;
+}
+
+/* =====================================================
+   6. LOGIN INTRO
+===================================================== */
+
+.login-intro {
+  margin-bottom: 32px;
+  text-align: center;
+}
+
+.eyebrow {
+  margin-bottom: 16px;
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.login-intro h1 {
+  margin-bottom: 12px;
+  font-size: clamp(30px, 4vw, 36px);
+  font-weight: 600;
+  letter-spacing: -1.2px;
+}
+
+.login-description {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* =====================================================
+   7. LOGIN FORM
+===================================================== */
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+
+  label {
+    color: var(--color-text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  input {
+    width: 100%;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    outline: none;
+    background: var(--color-background);
+    color: var(--color-text);
+    font: inherit;
+    font-size: 14px;
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+
+    &::placeholder {
+      color: var(--color-text-muted);
+      opacity: 0.8;
+    }
+
+    &:focus {
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px
+        color-mix(in srgb, var(--color-primary) 18%, transparent);
+    }
+
+    &[aria-invalid="true"] {
+      border-color: #B97972;
+    }
+  }
+}
+
+/* =====================================================
+   8. PASSWORD FIELD
+===================================================== */
+
+.password-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.forgot-link,
+.signup-prompt a {
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.password-input {
+  position: relative;
+
+  input {
+    padding-right: 68px;
+  }
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.field-error {
+  color: #C98B83;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* =====================================================
+   9. SIGN IN BUTTON
+===================================================== */
+
+.submit-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 49px;
+  margin-top: 4px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: #202720;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 180ms ease, transform 180ms ease;
+
+  &:hover {
+    background: var(--color-primary-hover);
+  }
+
+  &:active {
+    transform: translateY(1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+}
+
+/* =====================================================
+   10. FORM DIVIDER
+===================================================== */
+
+.form-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 26px 0;
+  color: var(--color-text-muted);
+
+  span {
+    flex: 1;
+    height: 1px;
+    background: var(--color-border);
+  }
+
+  p {
+    font-size: 11px;
+    font-weight: 600;
+  }
+}
+
+/* =====================================================
+   11. GOOGLE SIGN IN
+===================================================== */
+
+.google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 49px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+  }
+}
+
+.google-mark {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.coming-soon {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+/* =====================================================
+   12. LOGIN FOOTER
+===================================================== */
+
+.signup-prompt {
+  margin-top: 26px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.login-footer {
+  margin-top: 22px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+/* =====================================================
+   13. MASCOT AREA
+===================================================== */
+
+.mascot-area {
+  flex: 0 1 340px;
+  width: 340px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.mascot-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.mascot {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  transform-origin: center bottom;
+  filter: drop-shadow(0 12px 12px rgb(0 0 0 / 12%));
+  animation: mascot-workout 1.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.mascot-caption {
+  min-height: 20px;
+  margin-top: 14px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  transition: color 180ms ease;
+}
+
+/* =====================================================
+   14. MASCOT WORKOUT ANIMATION
+===================================================== */
+
+@keyframes mascot-workout {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  25% {
+    transform: translateY(-10px) rotate(-1.5deg);
+  }
+
+  50% {
+    transform: translateY(-3px) rotate(1deg);
+  }
+
+  75% {
+    transform: translateY(-8px) rotate(-1deg);
+  }
+}
+
+/* =====================================================
+   15. MASCOT WATCHING STATE
+===================================================== */
+
+.mascot-area.is-watching .mascot {
+  animation: mascot-watching 700ms ease-in-out infinite alternate;
+}
+
+.mascot-area.is-watching .mascot-caption {
+  color: var(--color-primary);
+}
+
+@keyframes mascot-watching {
+  from {
+    transform: translateY(0) scale(1);
+  }
+
+  to {
+    transform: translateY(-5px) scale(1.025);
+  }
+}
+
+/* =====================================================
+   16. MASCOT ANGRY STATE
+===================================================== */
+
+.mascot-area.is-angry .mascot {
+  animation: mascot-angry 250ms ease-in-out 3;
+}
+
+.mascot-area.is-angry .mascot-caption {
+  color: #C98B83;
+}
+
+@keyframes mascot-angry {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+
+  25% {
+    transform: translateX(-7px) rotate(-2deg);
+  }
+
+  75% {
+    transform: translateX(7px) rotate(2deg);
+  }
+}
+
+/* =====================================================
+   17. MASCOT CELEBRATION STATE
+===================================================== */
+
+.mascot-area.is-celebrating .mascot {
+  animation: mascot-celebrating 650ms ease-in-out infinite alternate;
+}
+
+.mascot-area.is-celebrating .mascot-caption {
+  color: var(--color-primary);
+}
+
+@keyframes mascot-celebrating {
+  from {
+    transform: translateY(0) rotate(-4deg) scale(1);
+  }
+
+  to {
+    transform: translateY(-20px) rotate(4deg) scale(1.04);
+  }
+}
+
+/* =====================================================
+   18. TABLET RESPONSIVENESS
+===================================================== */
+
+@media (max-width: 900px) {
+  .login-main {
+    flex-direction: column;
+    gap: 28px;
+    
+  }
+
+  .login-card {
+    flex: 0 1 auto;
+  }
+
+  .mascot-area {
+    flex: 0 1 auto;
+    width: min(280px, 65vw);
+  }
+}
+
+/* =====================================================
+   19. MOBILE RESPONSIVENESS
+===================================================== */
+
+@media (max-width: 575px) {
+  .login-page {
+    padding: 20px 16px;
+  }
+
+  .brand {
+    font-size: 24px;
+  }
+
+  .login-main {
+    min-height: auto;
+    padding: 28px 0 36px;
+    gap: 24px;
+  }
+
+  .login-card {
+    padding: 28px 20px;
+    border-radius: var(--radius-md);
+  }
+
+  .login-intro h1 {
+    font-size: 30px;
+  }
+
+  .login-intro {
+    margin-bottom: 26px;
+  }
+
+  .login-form {
+    gap: 20px;
+  }
+
+  .mascot-area {
+    width: min(230px, 60vw);
+  }
+
+  .signup-prompt {
+    margin-top: 22px;
+  }
+}
+
+/* =====================================================
+   20. SMALL MOBILE
+===================================================== */
+
+@media (max-width: 360px) {
+  .login-card {
+    padding: 24px 16px;
+  }
+
+  .login-intro h1 {
+    font-size: 27px;
+  }
+
+  .password-label {
+    align-items: flex-start;
+  }
+
+  .forgot-link {
+    font-size: 12px;
+  }
+
+  .mascot-area {
+    width: 190px;
+  }
+}
+
+/* =====================================================
+   21. ACCESSIBILITY
+===================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.submit-button:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+
+.button-content {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+.loading-spinner {
+  width: 17px;
+  height: 17px;
+  border: 2px solid rgb(32 39 32 / 25%);
+  border-top-color: #202720;
+  border-radius: 50%;
+  animation: liftr-spin 700ms linear infinite;
+}
+
+@keyframes liftr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

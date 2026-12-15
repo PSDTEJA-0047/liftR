@@ -1,0 +1,201 @@
+
+<div class="register-page">
+
+  <header class="register-header">
+    <a class="brand" routerLink="/login">
+      LIFTR<span>.</span>
+    </a>
+
+    <button type="button" class="theme-switch" (click)="toggleTheme()">
+      {{ theme() === 'dark' ? '☀ Light' : '☾ Dark' }}
+    </button>
+  </header>
+
+  <main class="register-main">
+    <section class="register-card">
+
+      <div class="register-intro">
+        <p class="eyebrow">START YOUR JOURNEY</p>
+        <h1>Create your account.</h1>
+        <p>Build strength. Track progress. Become better.</p>
+      </div>
+
+      <form [formGroup]="registerForm" (ngSubmit)="onSubmit()" novalidate>
+
+        <!-- Full name -->
+        <div class="form-field">
+          <label for="fullName">Full name</label>
+          <input
+            id="fullName"
+            type="text"
+            formControlName="fullName"
+            placeholder="Enter your full name"
+            autocomplete="name"
+          />
+
+          @if (fullNameControl.touched && fullNameControl.invalid) {
+            <span class="field-error">Please enter your full name.</span>
+          }
+        </div>
+
+        <!-- Email -->
+        <div class="form-field">
+          <label for="email">Email address</label>
+          <input
+            id="email"
+            type="email"
+            formControlName="email"
+            placeholder="you@example.com"
+            autocomplete="email"
+          />
+
+          @if (emailControl.touched && emailControl.hasError('required')) {
+            <span class="field-error">Email is required.</span>
+          } @else if (emailControl.touched && emailControl.hasError('email')) {
+            <span class="field-error">Enter a valid email address.</span>
+          }
+        </div>
+
+        <!-- Password -->
+        <div class="form-field">
+          <label for="password">Password</label>
+
+          <div class="password-input">
+            <input
+              id="password"
+              [type]="passwordVisible() ? 'text' : 'password'"
+              formControlName="password"
+              placeholder="Create a password"
+              autocomplete="new-password"
+            />
+
+            <button
+              type="button"
+              class="password-toggle"
+              (click)="togglePasswordVisibility()"
+            >
+              {{ passwordVisible() ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+
+          <div class="password-strength">
+            <div class="strength-track">
+              <div class="strength-fill" [class]="passwordStrength()"></div>
+            </div>
+            <span>{{ passwordStrengthLabel() }}</span>
+          </div>
+
+          @if (passwordControl.touched && passwordControl.hasError('required')) {
+            <span class="field-error">Password is required.</span>
+          } @else if (passwordControl.touched && passwordControl.hasError('minlength')) {
+            <span class="field-error">
+              Password must contain at least 8 characters.
+            </span>
+          }
+        </div>
+
+        <!-- Confirm password -->
+        <div class="form-field">
+          <label for="confirmPassword">Confirm password</label>
+
+          <div class="password-input">
+            <input
+              id="confirmPassword"
+              [type]="confirmPasswordVisible() ? 'text' : 'password'"
+              formControlName="confirmPassword"
+              placeholder="Confirm your password"
+              autocomplete="new-password"
+            />
+
+            <button
+              type="button"
+              class="password-toggle"
+              (click)="toggleConfirmPasswordVisibility()"
+            >
+              {{ confirmPasswordVisible() ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+
+          @if (confirmPasswordControl.touched && confirmPasswordControl.hasError('required')) {
+            <span class="field-error">Please confirm your password.</span>
+          } @else if (confirmPasswordControl.touched && registerForm.hasError('passwordMismatch')) {
+            <span class="field-error">Passwords do not match.</span>
+          }
+        </div>
+
+        <!-- Terms -->
+        <label class="terms-checkbox">
+          <input type="checkbox" formControlName="acceptTerms" />
+          <span>
+            I agree to the
+            <a routerLink="/terms">Terms of Service</a>
+            and
+            <a routerLink="/privacy">Privacy Policy</a>.
+          </span>
+        </label>
+
+        @if (termsControl.touched && termsControl.invalid) {
+          <span class="field-error">
+            Please accept the terms to continue.
+          </span>
+        }
+
+        @if (registrationError()) {
+          <p class="field-error">{{ registrationError() }}</p>
+        }
+
+        <!-- Submit -->
+        <button
+          type="submit"
+          class="submit-button"
+          [class.is-loading]="isSubmitting()"
+          [disabled]="isSubmitting() || showSuccess()"
+        >
+          @if (showSuccess()) {
+            <span class="button-content">✓ Account created!</span>
+          } @else if (isSubmitting()) {
+            <span class="button-content">
+              <span class="loading-spinner"></span>
+              Creating your account...
+            </span>
+          } @else {
+            <span class="button-content">
+              Create account
+              <span class="button-arrow">→</span>
+            </span>
+          }
+        </button>
+
+      </form>
+
+      <div class="form-divider">
+        <span></span><p>OR</p><span></span>
+      </div>
+
+      <button type="button" class="google-button" disabled>
+        Continue with Google
+        <span class="coming-soon">Coming soon</span>
+      </button>
+
+      <p class="signin-prompt">
+        Already have an account?
+        <a routerLink="/login">Sign in</a>
+      </p>
+
+    </section>
+  </main>
+
+  @if (showSuccess()) {
+    <div class="success-overlay">
+      <div class="success-content">
+        <div class="success-icon">✓</div>
+        <p class="success-brand">LIFTR.</p>
+        <h2>You're in!</h2>
+        <p>Your journey to becoming stronger starts now.</p>
+        <div class="success-loader"></div>
+        <span>Preparing your dashboard...</span>
+      </div>
+    </div>
+  }
+
+</div>
