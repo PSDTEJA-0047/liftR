@@ -9,6 +9,10 @@ import {
 
 import { Router, RouterLink } from '@angular/router';
 import { Gemini } from '../../../../core/services/gemini';
+import {
+  WorkoutPlan,
+  WorkoutDay
+} from '../../../../core/workout-plan.model';
 
 interface TrainingDay {
   date: Date;
@@ -18,7 +22,8 @@ interface TrainingDay {
   isToday: boolean;
   workout: string;
   focus: string;
-  duration: string;
+  mainLift: string;
+  exerciseList: string[];
   exercises: number;
   isRestDay: boolean;
 }
@@ -69,7 +74,11 @@ export class Dashboard implements OnDestroy {
   // ==========================================
   // CURRENT DATE AND TIME
   // ==========================================
+readonly activeWorkoutPlan = signal<WorkoutPlan | null>(null);
 
+readonly draftWorkoutPlan = signal<WorkoutPlan | null>(null);
+
+readonly planActivationDate = signal<string | null>(null);
   readonly currentDate = signal(new Date());
 
   readonly timeGreeting = computed(() => {
@@ -96,6 +105,7 @@ export class Dashboard implements OnDestroy {
   readonly restDay = signal('Sunday');
   readonly selectedDayIndex = signal(0);
   readonly profileMenuOpen = signal(false);
+  readonly todayWorkoutExpanded = signal(false);
 
   readonly restDayOptions = [
     'Monday',
@@ -309,6 +319,7 @@ export class Dashboard implements OnDestroy {
     }
 
     this.loadWorkoutLogs();
+    this.loadActiveWorkoutPlan();
     void this.loadDailyMotivation();
 
     this.dateRefreshInterval = setInterval(() => {
@@ -348,24 +359,29 @@ export class Dashboard implements OnDestroy {
   // BUILD NEXT 7 DAYS
   // ==========================================
 
-  private buildDays(): TrainingDay[] {
+private buildDays(): TrainingDay[] {
+  const today = this.currentDate();
 
-    const today = this.currentDate();
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + index
+    );
 
-    return Array.from({ length: 7 }, (_, index) => {
+    const dayName = new Intl.DateTimeFormat('en-US', {
+      weekday: 'long'
+    }).format(date);
 
-      const date = new Date(
-        today.getFullYear(),
-        today.getMonth(),
-        today.getDate() + index
+    const activePlanDay = this.getActivePlanDay(date);
+
+    // Use the AI-generated plan when one is active.
+    if (activePlanDay) {
+      const isRestDay = activePlanDay.dayType === 'rest';
+
+      const exerciseList = activePlanDay.exercises.map(
+        exercise => exercise.name
       );
-
-      const dayName = new Intl.DateTimeFormat('en-US', {
-        weekday: 'long'
-      }).format(date);
-
-      const isRestDay = dayName === this.restDay();
-      const workoutDetails = this.getWorkoutDetails(dayName);
 
       return {
         date,
@@ -373,28 +389,49 @@ export class Dashboard implements OnDestroy {
         dayShort: dayName.slice(0, 3).toUpperCase(),
         dateNumber: date.getDate(),
         isToday: index === 0,
-
-        workout: isRestDay
-          ? 'Rest & Recovery'
-          : workoutDetails.workout,
-
-        focus: isRestDay
-          ? 'Recovery and mobility'
-          : workoutDetails.focus,
-
-        duration: isRestDay
-          ? 'Rest day'
-          : workoutDetails.duration,
-
-        exercises: isRestDay
-          ? 0
-          : workoutDetails.exercises,
-
+        workout: activePlanDay.workoutName,
+        focus: activePlanDay.muscleGroups.join(' · ') ||
+          (isRestDay ? 'Recovery · Mobility · Recharge' : 'Training'),
+        mainLift: exerciseList[0] ?? 'No exercises specified',
+        exerciseList: isRestDay
+          ? ['Easy walk or light activity', 'Gentle mobility work']
+          : exerciseList,
+        exercises: isRestDay ? 2 : exerciseList.length,
         isRestDay
       };
-    });
-  }
+    }
 
+    // Fallback to the existing default schedule.
+    const isRestDay = dayName === this.restDay();
+    const workoutDetails = this.getWorkoutDetails(dayName);
+
+    const exerciseList = isRestDay
+      ? [
+          'Easy walk or light activity',
+          'Gentle mobility work',
+          'Prioritise sleep and recovery'
+        ]
+      : workoutDetails.exerciseList;
+
+    return {
+      date,
+      dayName,
+      dayShort: dayName.slice(0, 3).toUpperCase(),
+      dateNumber: date.getDate(),
+      isToday: index === 0,
+      workout: isRestDay ? 'Rest & Recovery' : workoutDetails.workout,
+      focus: isRestDay
+        ? 'Recovery · Mobility · Recharge'
+        : workoutDetails.focus,
+      mainLift: isRestDay
+        ? 'Recovery focus'
+        : workoutDetails.mainLift,
+      exerciseList,
+      exercises: exerciseList.length,
+      isRestDay
+    };
+  });
+}
   // ==========================================
   // WORKOUT DETAILS
   // ==========================================
@@ -402,68 +439,114 @@ export class Dashboard implements OnDestroy {
   private getWorkoutDetails(day: string): {
     workout: string;
     focus: string;
-    duration: string;
-    exercises: number;
+    mainLift: string;
+    exerciseList: string[];
   } {
 
     const workouts: Record<string, {
       workout: string;
       focus: string;
-      duration: string;
-      exercises: number;
+      mainLift: string;
+      exerciseList: string[];
     }> = {
 
       Monday: {
         workout: 'Heavy Bench Day',
         focus: 'Chest · Shoulders · Triceps',
-        duration: '60 min',
-        exercises: 5
+        mainLift: 'Competition Bench Press',
+        exerciseList: [
+          'Competition Bench Press · Main lift',
+          'Incline Dumbbell Press',
+          'Chest-Supported Row',
+          'Lateral Raises',
+          'Triceps Pushdown'
+        ]
       },
 
       Tuesday: {
         workout: 'Heavy Sumo Deadlift',
         focus: 'Back · Biceps',
-        duration: '65 min',
-        exercises: 5
+        mainLift: 'Sumo Deadlift',
+        exerciseList: [
+          'Sumo Deadlift · Main lift',
+          'Lat Pulldown',
+          'Chest-Supported Row',
+          'Seated Cable Row',
+          'Barbell Curl'
+        ]
       },
 
       Wednesday: {
         workout: 'Heavy Squat Day',
         focus: 'Legs · Core',
-        duration: '65 min',
-        exercises: 5
+        mainLift: 'Competition Squat',
+        exerciseList: [
+          'Competition Squat · Main lift',
+          'Leg Press',
+          'Romanian Deadlift',
+          'Leg Curl',
+          'Plank'
+        ]
       },
 
       Thursday: {
         workout: 'Bench Variation',
         focus: 'Chest · Back',
-        duration: '60 min',
-        exercises: 5
+        mainLift: 'Paused Bench Press',
+        exerciseList: [
+          'Paused Bench Press · Main lift',
+          'Incline Dumbbell Press',
+          'One-Arm Dumbbell Row',
+          'Cable Fly',
+          'Face Pull'
+        ]
       },
 
       Friday: {
         workout: 'Deadlift Variation',
         focus: 'Shoulders · Arms · Forearms',
-        duration: '60 min',
-        exercises: 6
+        mainLift: 'Romanian Deadlift',
+        exerciseList: [
+          'Romanian Deadlift · Main lift',
+          'Dumbbell Shoulder Press',
+          'Lateral Raises',
+          'Hammer Curl',
+          'Triceps Extension',
+          'Wrist Curl'
+        ]
       },
 
       Saturday: {
         workout: 'Squat Variation',
         focus: 'Legs · Forearms · Abs',
-        duration: '60 min',
-        exercises: 6
+        mainLift: 'Paused Squat',
+        exerciseList: [
+          'Paused Squat · Main lift',
+          'Leg Extension',
+          'Seated Leg Curl',
+          'Standing Calf Raise',
+          'Reverse Wrist Curl',
+          'Hanging Knee Raise'
+        ]
       },
 
       Sunday: {
         workout: 'Recovery Day',
-        focus: 'Recovery and mobility',
-        duration: 'Rest day',
-        exercises: 0
+        focus: 'Recovery · Mobility · Recharge',
+        mainLift: 'Recovery focus',
+        exerciseList: [
+          'Easy walk or light activity',
+          'Gentle mobility work',
+          'Prioritise sleep and recovery'
+        ]
       }
     };
 
     return workouts[day];
+  }
+
+  toggleTodayWorkout(): void {
+    this.todayWorkoutExpanded.update(expanded => !expanded);
   }
 
   // ==========================================
@@ -649,30 +732,41 @@ Rules:
   // SEND AI MESSAGE
   // ==========================================
 
-  async sendAiMessage(): Promise<void> {
+ async sendAiMessage(): Promise<void> {
+  const userMessage = this.question().trim();
 
-    const userMessage = this.question().trim();
+  if (!userMessage || this.aiLoading()) {
+    return;
+  }
 
-    if (!userMessage || this.aiLoading()) {
-      return;
+  const previousMessages = this.messages();
+
+  this.messages.update(messages => [
+    ...messages,
+    {
+      role: 'user',
+      text: userMessage
     }
+  ]);
 
-    const previousMessages = this.messages();
+  this.question.set('');
+  this.aiError.set('');
+  this.aiLoading.set(true);
 
-    this.messages.update(messages => [
-      ...messages,
-      {
-        role: 'user',
-        text: userMessage
-      }
-    ]);
+  try {
+    if (this.aiMode() === 'create') {
+      const plan = await this.gemini.createWorkoutPlan(userMessage);
 
-    this.question.set('');
-    this.aiError.set('');
-    this.aiLoading.set(true);
+      this.draftWorkoutPlan.set(plan);
 
-    try {
-
+      this.messages.update(messages => [
+        ...messages,
+        {
+          role: 'model',
+          text: `I've created "${plan.planName}" with ${plan.cycleLength} days. Review the exercises and training structure below before activating it.`
+        }
+      ]);
+    } else {
       const response = await this.gemini.askFitnessCoach(
         userMessage,
         previousMessages
@@ -685,34 +779,106 @@ Rules:
           text: response
         }
       ]);
-
-    } catch (error) {
-
-      console.error('LIFTR AI error:', error);
-
-      const message = error instanceof Error
-        ? error.message
-        : 'Unknown error';
-
-      this.aiError.set(`LIFTR AI error: ${message}`);
-
-    } finally {
-      this.aiLoading.set(false);
     }
+  } catch (error) {
+    console.error('LIFTR AI error:', error);
+
+    this.aiError.set(
+      error instanceof Error
+        ? error.message
+        : 'Unable to generate a response. Please try again.'
+    );
+  } finally {
+    this.aiLoading.set(false);
   }
+}
 
   // ==========================================
   // CREATE WORKOUT PLAN
   // ==========================================
+activateWorkoutPlan(): void {
+  const plan = this.draftWorkoutPlan();
 
-  startWorkoutCreation(): void {
-
-    this.setAiMode('create');
-
-    this.question.set(
-      'Help me create a personalised workout plan. Ask me the necessary questions first.'
-    );
+  if (!plan) {
+    return;
   }
+
+  const activationDate = this.getLocalDateKey(new Date());
+
+  try {
+    localStorage.setItem(
+      'liftr-active-workout-plan',
+      JSON.stringify({
+        plan,
+        activationDate
+      })
+    );
+
+    this.activeWorkoutPlan.set(plan);
+    this.planActivationDate.set(activationDate);
+    this.draftWorkoutPlan.set(null);
+
+    this.days.set(this.buildDays());
+    this.selectedDayIndex.set(0);
+    this.todayWorkoutExpanded.set(false);
+
+    this.messages.update(messages => [
+      ...messages,
+      {
+        role: 'model',
+        text: 'Your workout plan is now active! Your dashboard schedule has been updated.'
+      }
+    ]);
+
+    this.aiMode.set('chat');
+  } catch (error) {
+    console.error('Unable to activate workout plan:', error);
+    this.aiError.set('Unable to save your workout plan. Please try again.');
+  }
+}
+
+discardDraftWorkoutPlan(): void {
+  this.draftWorkoutPlan.set(null);
+}
+private getActivePlanDay(date: Date): WorkoutDay | null {
+  const plan = this.activeWorkoutPlan();
+  const activationDate = this.planActivationDate();
+
+  if (!plan || !activationDate || plan.days.length === 0) {
+    return null;
+  }
+
+  const start = new Date(`${activationDate}T00:00:00`);
+  const current = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate()
+  );
+
+  const difference = Math.round(
+    (current.getTime() - start.getTime()) / 86400000
+  );
+
+  const cycleIndex =
+    ((difference % plan.cycleLength) + plan.cycleLength) %
+    plan.cycleLength;
+
+  return plan.days[cycleIndex] ?? null;
+}
+startWorkoutCreation(): void {
+  this.setAiMode('create');
+
+  this.messages.set([
+    {
+      role: 'model',
+      text: 'Let’s build your workout plan! Tell me your fitness goal, training experience, available equipment, preferred training days and any other requirements.'
+    }
+  ]);
+
+  this.question.set('');
+  this.draftWorkoutPlan.set(null);
+  this.aiError.set('');
+}
 
   // ==========================================
   // ANALYSE WORKOUT PLAN
@@ -761,7 +927,33 @@ Rules:
       this.aiLoading.set(false);
     }
   }
+private loadActiveWorkoutPlan(): void {
+  try {
+    const savedPlan = localStorage.getItem('liftr-active-workout-plan');
 
+    if (!savedPlan) {
+      return;
+    }
+
+    const parsed = JSON.parse(savedPlan) as {
+      plan: WorkoutPlan;
+      activationDate: string;
+    };
+
+    if (
+      parsed.plan &&
+      Array.isArray(parsed.plan.days) &&
+      parsed.plan.days.length > 0 &&
+      parsed.plan.cycleLength === parsed.plan.days.length
+    ) {
+      this.activeWorkoutPlan.set(parsed.plan);
+      this.planActivationDate.set(parsed.activationDate);
+      this.days.set(this.buildDays());
+    }
+  } catch (error) {
+    console.error('Unable to load active workout plan:', error);
+  }
+}
   // ==========================================
   // FILE UPLOAD
   // ==========================================

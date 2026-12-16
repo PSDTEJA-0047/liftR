@@ -2,7 +2,8 @@
 import { Injectable } from '@angular/core';
 import { GoogleGenAI } from '@google/genai';
 import { environment } from '../../environments/environment';
-import { ApiError } from '@google/genai';
+import { WorkoutPlan } from '../workout-plan.model';
+
 @Injectable({
   providedIn: 'root'
 })
@@ -12,9 +13,16 @@ export class Gemini {
     apiKey: environment.geminiApiKey
   });
 
+  // Shared model configuration
+  private readonly model = 'gemini-4-hydrogen';
+
+  // ==========================================
+  // 1. ANALYSE WORKOUT PLAN
+  // ==========================================
+
   async analyseWorkoutPlan(planText: string): Promise<string> {
-    const response = await this.ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+    const response = await this.generateWithRetry({
+      model: this.model,
       contents: `
         You are an expert workout plan analyser for LIFTR.
 
@@ -42,28 +50,129 @@ export class Gemini {
     return response.text ?? 'No response received from Gemini.';
   }
 
+  // ==========================================
+  // 2. CREATE WORKOUT PLAN
+  // ==========================================
 
-async askFitnessCoach(
-  question: string,
-  conversationHistory: { role: 'user' | 'model'; text: string }[] = []
-): Promise<string> {
+  async createWorkoutPlan(userRequest: string): Promise<WorkoutPlan> {
+    const response = await this.generateWithRetry({
+      model: this.model,
+      contents: `
+You are LIFTR AI, an expert strength and hypertrophy coach.
 
-  const contents = [
-    ...conversationHistory.map(message => ({
-      role: message.role,
-      parts: [{ text: message.text }]
-    })),
+Create a workout plan based on the user's request.
+
+USER REQUEST:
+${userRequest}
+
+Return ONLY valid JSON. Do not use Markdown or code fences.
+
+Use exactly this structure:
+
+{
+  "planName": "PPL 6-Day Plan",
+  "splitName": "Push Pull Legs",
+  "cycleLength": 7,
+  "days": [
     {
-      role: 'user' as const,
-      parts: [{ text: question }]
+      "dayNumber": 1,
+      "dayName": "Monday",
+      "workoutName": "Push Day",
+      "dayType": "training",
+      "muscleGroups": ["Chest", "Shoulders", "Triceps"],
+      "exercises": [
+        {
+          "name": "Bench Press",
+          "sets": 4,
+          "reps": "8-10",
+          "restSeconds": 120,
+          "notes": "Maintain controlled form"
+        }
+      ]
+    },
+    {
+      "dayNumber": 7,
+      "dayName": "Sunday",
+      "workoutName": "Rest Day",
+      "dayType": "rest",
+      "muscleGroups": [],
+      "exercises": []
     }
-  ];
+  ]
+}
 
-  const response = await this.ai.models.generateContent({
-    model: 'gemini-3.8-flash',
-    contents,
-    config: {
-      systemInstruction: `
+RULES:
+- Include every day in the complete training cycle.
+- dayNumber must start at 1 and increase sequentially.
+- cycleLength must equal the number of entries in days.
+- dayType must be either "training" or "rest".
+- Include rest days in the cycle.
+- Do not invent user details such as age, weight or injuries.
+- Adapt the programme to the user's stated experience and goals.
+- Use null for unknown sets, reps, restSeconds or notes.
+- Use empty arrays when appropriate.
+- Do not add properties outside the specified structure.
+`
+    });
+
+    const responseText = response.text?.trim();
+
+    if (!responseText) {
+      throw new Error('Gemini returned an empty workout plan.');
+    }
+
+    const jsonText = responseText
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/\s*```$/, '')
+      .trim();
+
+    let plan: WorkoutPlan;
+
+    try {
+      plan = JSON.parse(jsonText) as WorkoutPlan;
+    } catch {
+      throw new Error('Gemini returned an invalid workout plan format.');
+    }
+
+    if (
+      !plan.planName ||
+      !plan.splitName ||
+      !Array.isArray(plan.days) ||
+      plan.days.length === 0 ||
+      plan.cycleLength !== plan.days.length
+    ) {
+      throw new Error('The generated workout plan is incomplete or invalid.');
+    }
+
+    return plan;
+  }
+
+  // ==========================================
+  // 3. ASK FITNESS COACH
+  // ==========================================
+
+  async askFitnessCoach(
+    question: string,
+    conversationHistory: { role: 'user' | 'model'; text: string }[] = []
+  ): Promise<string> {
+
+    const contents = [
+      ...conversationHistory.map(message => ({
+        role: message.role,
+        parts: [{ text: message.text }]
+      })),
+      {
+        role: 'user' as const,
+        parts: [{ text: question }]
+      }
+    ];
+
+    const response = await this.generateWithRetry({
+      model: this.model,
+      contents,
+      config: {
+        systemInstruction: `
 You are LIFTR AI — an intelligent, conversational fitness,
 nutrition and healthy-lifestyle assistant.
 
@@ -235,11 +344,47 @@ If a question is outside your fitness expertise,
 be transparent and provide a useful general response
 when appropriate instead of pretending to know.
       `
+      }
+    });
+
+    return response.text ?? 'I could not generate a response.';
+  }
+
+private async generateWithRetry(
+  request: Parameters<typeof this.ai.models.generateContent>[0],
+  maxRetries = 2
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await this.ai.models.generateContent(request);
+    } catch (error: any) {
+      const status = error?.status ?? error?.code;
+
+      // Retry temporary server errors only.
+      if (
+        (status === 503 || status === 500 || status === 502) &&
+        attempt < maxRetries
+      ) {
+        const delay = 2000 * Math.pow(2, attempt);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        continue;
+      }
+
+      if (status === 503) {
+        throw new Error(
+          'Gemini is temporarily busy. Please try again in a few minutes.'
+        );
+      }
+
+      if (status === 429) {
+        throw new Error(
+          'Your Gemini API usage limit has been reached. Please try again after the quota resets.'
+        );
+      }
+
+      throw error;
     }
-  });
-
-  return response.text ?? 'I could not generate a response.';
+  }
 }
-
 
 }

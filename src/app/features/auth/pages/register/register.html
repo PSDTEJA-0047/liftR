@@ -199,3 +199,265 @@
   }
 
 </div>
+
+<ng-template #onboardingDialog>
+
+  <div class="onboarding-dialog">
+
+    <!-- Header -->
+    <div class="onboarding-header">
+      <a class="onboarding-brand">LIFTR<span>.</span></a>
+
+      <button
+        type="button"
+        class="onboarding-skip"
+        (click)="skipOnboarding()">
+        Skip
+      </button>
+    </div>
+
+    <!-- Progress -->
+    <div class="onboarding-progress">
+      <div
+        class="onboarding-progress-fill"
+        [style.width.%]="onboardingStep() * 25">
+      </div>
+    </div>
+
+    <!-- Step content -->
+    <div class="onboarding-content" [attr.data-step]="onboardingStep()">
+
+      @if (onboardingStep() === 1) {
+        <div class="onboarding-step" key="step-1">
+
+          <p class="onboarding-eyebrow">STEP 01 · YOUR BASICS</p>
+
+          <h2>Let's get to know you.</h2>
+
+          <p class="onboarding-description">
+            A few details help us understand your starting point.
+          </p>
+
+          <div class="onboarding-fields">
+
+            <div class="onboarding-field">
+              <label>Age</label>
+              <div class="onboarding-input-wrap">
+                <input
+                  type="number"
+                  min="18"
+                  max="100"
+                  placeholder="Your age"
+                  [value]="onboardingAge()"
+                  (input)="updateOnboardingAge($any($event.target).value)">
+                <span>Years</span>
+              </div>
+            </div>
+
+            <div class="onboarding-field">
+              <label>Height</label>
+              <div class="onboarding-input-wrap">
+                <input
+                  type="number"
+                  min="100"
+                  max="250"
+                  placeholder="Your height"
+                  [value]="onboardingHeight()"
+                  (input)="updateOnboardingHeight($any($event.target).value)">
+                <span>CM</span>
+              </div>
+            </div>
+
+            <div class="onboarding-field">
+              <label>Weight</label>
+              <div class="onboarding-input-wrap">
+                <input
+                  type="number"
+                  min="30"
+                  max="300"
+                  placeholder="Your weight"
+                  [value]="onboardingWeight()"
+                  (input)="updateOnboardingWeight($any($event.target).value)">
+                <span>KG</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      }
+
+      @if (onboardingStep() === 2) {
+        <div class="onboarding-step">
+
+          <p class="onboarding-eyebrow">STEP 02 · YOUR GOAL</p>
+
+          <h2>What are you working towards?</h2>
+
+          <p class="onboarding-description">
+            Choose the direction that best matches your goal.
+          </p>
+
+          <div class="onboarding-options">
+
+            @for (goal of onboardingGoals; track goal.value) {
+              <button
+                type="button"
+                class="onboarding-option"
+                [class.selected]="onboardingGoal() === goal.value"
+                (click)="selectOnboardingGoal(goal.value)">
+
+                <span class="option-radio">
+                  @if (onboardingGoal() === goal.value) {
+                    <span></span>
+                  }
+                </span>
+
+                <span class="option-copy">
+                  <strong>{{ goal.title }}</strong>
+                  <small>{{ goal.description }}</small>
+                </span>
+
+                @if (onboardingGoal() === goal.value) {
+                  <span class="option-check">✓</span>
+                }
+              </button>
+            }
+
+          </div>
+        </div>
+      }
+
+      @if (onboardingStep() === 3) {
+        <div class="onboarding-step">
+
+          <p class="onboarding-eyebrow">STEP 03 · YOUR EXPERIENCE</p>
+
+          <h2>Where are you right now?</h2>
+
+          <p class="onboarding-description">
+            This helps us adjust your training recommendations.
+          </p>
+
+          <div class="onboarding-options">
+
+            @for (experience of onboardingExperiences; track experience.value) {
+              <button
+                type="button"
+                class="onboarding-option"
+                [class.selected]="onboardingExperience() === experience.value"
+                (click)="selectOnboardingExperience(experience.value)">
+
+                <span class="option-radio">
+                  @if (onboardingExperience() === experience.value) {
+                    <span></span>
+                  }
+                </span>
+
+                <span class="option-copy">
+                  <strong>{{ experience.title }}</strong>
+                  <small>{{ experience.description }}</small>
+                </span>
+
+                @if (onboardingExperience() === experience.value) {
+                  <span class="option-check">✓</span>
+                }
+              </button>
+            }
+
+          </div>
+        </div>
+      }
+
+      @if (onboardingStep() === 4) {
+        <div class="onboarding-step onboarding-result">
+
+          <div class="result-icon">✓</div>
+
+          <p class="onboarding-eyebrow">YOUR LIFTR STARTING POINT</p>
+
+          <h2>{{ recommendationTitle }}</h2>
+
+          <p class="onboarding-description">
+            Your answers give us a starting direction. We'll help you
+            build a sustainable fitness routine and track your progress.
+          </p>
+
+          <div class="result-summary">
+            <div>
+              <span>YOUR GOAL</span>
+              <strong>
+                @for (goal of onboardingGoals; track goal.value) {
+                  @if (goal.value === onboardingGoal()) {
+                    {{ goal.title }}
+                  }
+                }
+              </strong>
+            </div>
+
+            <div>
+              <span>EXPERIENCE</span>
+              <strong>
+                @for (experience of onboardingExperiences; track experience.value) {
+                  @if (experience.value === onboardingExperience()) {
+                    {{ experience.title }}
+                  }
+                }
+              </strong>
+            </div>
+          </div>
+
+          <p class="result-note">
+            This is a suggested starting direction, not a body assessment.
+            You can change your goal anytime.
+          </p>
+
+        </div>
+      }
+
+    </div>
+
+    <!-- Footer -->
+    <div class="onboarding-footer">
+
+      @if (onboardingStep() > 1) {
+        <button
+          type="button"
+          class="onboarding-back"
+          (click)="previousOnboardingStep()">
+          ← Back
+        </button>
+      } @else {
+        <span class="onboarding-time">ABOUT 1 MINUTE</span>
+      }
+
+      @if (onboardingStep() < 4) {
+        <button
+          type="button"
+          class="onboarding-next"
+          [disabled]="
+            (onboardingStep() === 1 &&
+              (!onboardingAge() || !onboardingHeight() || !onboardingWeight() ||
+               +onboardingAge() < 18 || +onboardingAge() > 100 ||
+               +onboardingHeight() < 100 || +onboardingHeight() > 250 ||
+               +onboardingWeight() < 30 || +onboardingWeight() > 300)) ||
+            (onboardingStep() === 2 && !onboardingGoal()) ||
+            (onboardingStep() === 3 && !onboardingExperience())
+          "
+          (click)="nextOnboardingStep()">
+          Continue <span>→</span>
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="onboarding-next"
+          (click)="finishOnboarding()">
+          Enter LIFTR <span>→</span>
+        </button>
+      }
+
+    </div>
+
+  </div>
+
+</ng-template>
+

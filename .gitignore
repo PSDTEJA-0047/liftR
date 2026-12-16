@@ -42,3 +42,29 @@ __screenshots__/
 # System files
 .DS_Store
 Thumbs.db
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# .NET generated files
+**/bin/
+**/obj/
+
+# Local development settings
+appsettings.Development.json
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Angular environment files containing secrets
+src/environments/environment.ts
+
+# .NET generated files
+**/bin/
+**/obj/
+# Local environment files
+.env
+.env.*
+src/app/environments/environment.ts
