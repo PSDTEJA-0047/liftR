@@ -5,6 +5,7 @@ export interface WorkoutExercise {
   reps: string | null;
   restSeconds: number | null;
   notes: string | null;
+  weightKg?: number | null;
 }
 
 export interface WorkoutDay {

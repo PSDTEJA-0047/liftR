@@ -319,7 +319,8 @@ export class Register {
       this.isSubmitting.set(false);
 
       // Open onboarding after registration
-      this.openOnboarding();
+      // Navigate to the new onboarding flow
+      void this.router.navigate(['/onboarding/plan-setup']);
 
     } catch {
       this.registrationError.set(

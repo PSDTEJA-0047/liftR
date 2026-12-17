@@ -1,0 +1,563 @@
+
+<div class="setup-page">
+  <div class="setup-shell">
+
+    <!-- HEADER -->
+    <header class="setup-header">
+      <a class="brand" routerLink="/login" aria-label="LIFTR home">
+        <span class="brand-mark">L</span>
+        <span>LIFTR</span>
+      </a>
+
+      <span class="header-caption">YOUR TRAINING, YOUR WAY</span>
+    </header>
+
+    <!-- PROGRESS -->
+    <section class="progress-section">
+      <div class="progress-top">
+        <span>LET'S SET YOU UP</span>
+        <span>STEP {{ currentStep() }} OF {{ totalSteps }}</span>
+      </div>
+
+      <div class="progress-track">
+        <div
+          class="progress-value"
+          [style.width.%]="progress()">
+        </div>
+      </div>
+
+      <div class="step-labels">
+        <span [class.active]="currentStep() >= 1">Profile</span>
+        <span [class.active]="currentStep() >= 2">Your plan</span>
+        <span [class.active]="currentStep() >= 3">Configure</span>
+        <span [class.active]="currentStep() >= 4">Activate</span>
+      </div>
+    </section>
+
+    <!-- MAIN CONTENT -->
+    <main class="setup-content">
+
+      <!-- STEP 1: PROFILE -->
+      @if (currentStep() === 1) {
+        <section class="step-content">
+
+          <div class="section-heading">
+            <span class="eyebrow">FIRST THINGS FIRST</span>
+            <h1>Let's understand<br />your training.</h1>
+            <p>
+              A good programme starts with understanding what
+              you're working towards.
+            </p>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label">What's your primary goal?</label>
+
+            <div class="choice-grid">
+              @for (item of [
+                'Build muscle',
+                'Lose fat',
+                'Body recomposition',
+                'Get fitter',
+                'Maintain'
+              ]; track item) {
+                <button
+                  type="button"
+                  class="choice-card"
+                  [class.selected]="goal() === item"
+                  (click)="goal.set(item)">
+
+                  <span class="choice-indicator"></span>
+                  <span>{{ item }}</span>
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label">Your training experience</label>
+
+            <div class="experience-grid">
+              @for (item of ['Beginner', 'Intermediate', 'Advanced']; track item) {
+                <button
+                  type="button"
+                  class="experience-card"
+                  [class.selected]="experience() === item"
+                  (click)="experience.set(item)">
+
+                  <span class="experience-title">{{ item }}</span>
+
+                  <span class="experience-description">
+                    @if (item === 'Beginner') {
+                      New to structured training
+                    } @else if (item === 'Intermediate') {
+                      I train regularly
+                    } @else {
+                      Years of consistent training
+                    }
+                  </span>
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label">
+              How many days can you train per week?
+            </label>
+
+            <div class="days-selector">
+              @for (day of [2, 3, 4, 5, 6, 7]; track day) {
+                <button
+                  type="button"
+                  [class.selected]="trainingDays() === day"
+                  (click)="trainingDays.set(day)">
+                  {{ day }}
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label">Available equipment</label>
+
+            <select
+              class="setup-select"
+              [ngModel]="equipment()"
+              (ngModelChange)="equipment.set($event)"
+              name="equipment">
+
+              <option>Full gym</option>
+              <option>Home gym</option>
+              <option>Dumbbells only</option>
+              <option>Bodyweight only</option>
+            </select>
+          </div>
+
+        </section>
+      }
+
+      <!-- STEP 2: CHOOSE PLAN METHOD -->
+      @if (currentStep() === 2) {
+        <section class="step-content">
+
+          <div class="section-heading">
+            <span class="eyebrow">BUILD YOUR PROGRAMME</span>
+            <h1>How do you want<br />to get started?</h1>
+            <p>
+              Choose the way that works best for you.
+              You can review and edit your programme before activating it.
+            </p>
+          </div>
+
+          <div class="method-list">
+
+            @for (method of methods; track method.id) {
+              <button
+                type="button"
+                class="method-card"
+                [class.selected]="selectedMethod() === method.id"
+                (click)="selectMethod(method.id)">
+
+                <div class="method-icon">
+                  @if (method.id === 'upload') {
+                    <span>↥</span>
+                  } @else if (method.id === 'ai') {
+                    <span>✳</span>
+                  } @else if (method.id === 'manual') {
+                    <span>✎</span>
+                  } @else {
+                    <span>▤</span>
+                  }
+                </div>
+
+                <div class="method-copy">
+                  <h3>{{ method.title }}</h3>
+                  <p>{{ method.description }}</p>
+                  <small>{{ method.message }}</small>
+                </div>
+
+                <span class="method-radio"></span>
+              </button>
+            }
+
+          </div>
+
+        </section>
+      }
+
+      <!-- STEP 3: CONFIGURE PLAN -->
+      @if (currentStep() === 3) {
+        <section class="step-content">
+
+          <div class="section-heading">
+            <span class="eyebrow">MAKE IT YOURS</span>
+            <h1>Shape your<br />training plan.</h1>
+            <p>
+              Add your training days and exercises.
+              You can change the details whenever you need.
+            </p>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label">Programme name</label>
+
+            <input
+              class="setup-input"
+              type="text"
+              [ngModel]="planName()"
+              (ngModelChange)="planName.set($event)"
+              name="planName"
+              placeholder="e.g. Strength & Hypertrophy">
+          </div>
+
+          <!-- UPLOAD OPTION -->
+          @if (selectedMethod() === 'upload') {
+            <div class="upload-panel">
+              <div class="upload-icon">↥</div>
+
+              <h3>Bring your existing programme</h3>
+              <p>Upload your workout plan as a PDF or Excel file.</p>
+
+              <label class="upload-button">
+                Choose file
+                <input
+                  type="file"
+                  accept=".pdf,.xls,.xlsx"
+                  (change)="onFileSelected($event)">
+              </label>
+
+              @if (selectedFile()) {
+                <div class="selected-file">
+                  <span>✓</span>
+                  {{ selectedFile()?.name }}
+                </div>
+              }
+
+              <small>
+                Your programme will need to be extracted and reviewed
+                before it can be activated.
+              </small>
+            </div>
+          }
+
+          <!-- AI OPTION -->
+          @if (selectedMethod() === 'ai') {
+            <div class="ai-panel">
+              <div class="ai-panel-heading">
+                <span class="ai-symbol">✳</span>
+                <div>
+                  <h3>Tell LIFTR what you need</h3>
+                  <p>Describe the programme you want to build.</p>
+                </div>
+              </div>
+
+              <textarea
+                class="setup-textarea"
+                [ngModel]="aiRequest()"
+                (ngModelChange)="aiRequest.set($event)"
+                name="aiRequest"
+                rows="5"
+                placeholder="Example: I want a 6-day powerbuilding programme with heavy bench, sumo deadlift and squat days...">
+              </textarea>
+
+              <div class="ai-note">
+                AI plan generation will be connected to the secure
+                backend before this option is enabled.
+              </div>
+            </div>
+          }
+
+          <!-- TEMPLATE OPTION -->
+          @if (selectedMethod() === 'template') {
+            <div class="template-panel">
+              <span class="eyebrow">STARTER TEMPLATE</span>
+              <h3>Push / Pull / Legs</h3>
+              <p>A simple three-day starter split.</p>
+
+              <div class="template-days">
+                <span>01 · Push</span>
+                <span>02 · Pull</span>
+                <span>03 · Legs</span>
+              </div>
+            </div>
+          }
+
+          <!-- WORKOUT DAYS -->
+          <div class="editor-heading">
+            <div>
+              <span class="eyebrow">YOUR WEEKLY STRUCTURE</span>
+              <h2>Training days</h2>
+            </div>
+
+            <button
+              type="button"
+              class="add-day-button"
+              (click)="addDay()">
+              + Add day
+            </button>
+          </div>
+
+          <div class="workout-days">
+
+            @for (day of days(); track $index; let dayIndex = $index) {
+              <article class="day-editor">
+
+                <div class="day-editor-header">
+                  <div class="day-number">
+                    {{ (dayIndex + 1).toString().padStart(2, '0') }}
+                  </div>
+
+                  <div class="day-title-fields">
+                    <input
+                      type="text"
+                      class="day-name-input"
+                      [(ngModel)]="day.dayName"
+                      [name]="'dayName' + dayIndex"
+                      aria-label="Day name">
+
+                    <input
+                      type="text"
+                      class="workout-name-input"
+                      [(ngModel)]="day.workoutName"
+                      [name]="'workoutName' + dayIndex"
+                      aria-label="Workout name">
+                  </div>
+
+                  <label class="rest-toggle">
+                    <input
+                      type="checkbox"
+                      [(ngModel)]="day.isRestDay"
+                      [name]="'restDay' + dayIndex">
+                    <span>Rest</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    class="remove-button"
+                    (click)="removeDay(dayIndex)"
+                    aria-label="Remove day">
+                    ×
+                  </button>
+                </div>
+
+                @if (!day.isRestDay) {
+
+                  <div class="exercise-list">
+
+                    @for (exercise of day.exercises; track $index; let exerciseIndex = $index) {
+                      <div class="exercise-editor">
+
+                        <div class="exercise-main">
+                          <input
+                            type="text"
+                            [(ngModel)]="exercise.name"
+                            [name]="'exercise' + dayIndex + '-' + exerciseIndex"
+                            placeholder="Exercise name"
+                            aria-label="Exercise name">
+                        </div>
+
+                        <div class="exercise-fields">
+
+                          <label>
+                            <span>Sets</span>
+                            <input
+                              type="number"
+                              min="1"
+                              [(ngModel)]="exercise.sets"
+                              [name]="'sets' + dayIndex + '-' + exerciseIndex">
+                          </label>
+
+                          <label>
+                            <span>Reps</span>
+                            <input
+                              type="text"
+                              [(ngModel)]="exercise.reps"
+                              [name]="'reps' + dayIndex + '-' + exerciseIndex">
+                          </label>
+
+                          <label>
+                            <span>Weight (kg)</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.5"
+                              [(ngModel)]="exercise.weight"
+                              [name]="'weight' + dayIndex + '-' + exerciseIndex"
+                              placeholder="—">
+                          </label>
+
+                          <label>
+                            <span>Rest (sec)</span>
+                            <input
+                              type="number"
+                              min="0"
+                              [(ngModel)]="exercise.restSeconds"
+                              [name]="'rest' + dayIndex + '-' + exerciseIndex">
+                          </label>
+
+                        </div>
+
+                        <button
+                          type="button"
+                          class="remove-exercise"
+                          (click)="removeExercise(dayIndex, exerciseIndex)">
+                          Remove exercise
+                        </button>
+
+                      </div>
+                    }
+
+                  </div>
+
+                  <button
+                    type="button"
+                    class="add-exercise-button"
+                    (click)="addExercise(dayIndex)">
+                    + Add exercise
+                  </button>
+
+                } @else {
+                  <div class="rest-day-message">
+                    Recovery is part of progress.
+                  </div>
+                }
+
+              </article>
+            }
+
+          </div>
+
+        </section>
+      }
+
+      <!-- STEP 4: REVIEW -->
+      @if (currentStep() === 4) {
+        <section class="step-content">
+
+          <div class="section-heading">
+            <span class="eyebrow">READY WHEN YOU ARE</span>
+            <h1>Your plan.<br />Your next chapter.</h1>
+            <p>
+              Take one last look at your programme before activating it.
+            </p>
+          </div>
+
+          <div class="review-card">
+            <span class="eyebrow">PROGRAMME</span>
+            <h2>{{ planName() }}</h2>
+
+            <div class="review-stats">
+              <div>
+                <strong>{{ days().length }}</strong>
+                <span>Scheduled days</span>
+              </div>
+
+              <div>
+                <strong>{{ trainingDays() }}</strong>
+                <span>Target days / week</span>
+              </div>
+
+              <div>
+                <strong>{{ experience() }}</strong>
+                <span>Experience</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="review-days">
+            @for (day of days(); track $index; let dayIndex = $index) {
+              <article class="review-day">
+                <div class="review-day-top">
+                  <span class="review-day-number">
+                    DAY {{ dayIndex + 1 }}
+                  </span>
+                  <span>{{ day.dayName }}</span>
+                </div>
+
+                <h3>{{ day.workoutName }}</h3>
+
+                @if (day.isRestDay) {
+                  <p>Recovery day</p>
+                } @else {
+                  <p>{{ day.exercises.length }} exercises</p>
+
+                  @for (exercise of day.exercises; track $index) {
+                    <div class="review-exercise">
+                      <span>{{ exercise.name || 'Unnamed exercise' }}</span>
+                      <span>
+                        {{ exercise.sets ?? '—' }} ×
+                        {{ exercise.reps || '—' }}
+                      </span>
+                    </div>
+                  }
+                }
+              </article>
+            }
+          </div>
+
+          <div class="activation-note">
+            <span>✳</span>
+            <p>
+              You can update your programme later.
+              Activate it when you're happy with the structure.
+            </p>
+          </div>
+
+        </section>
+      }
+
+      <!-- ERROR / SUCCESS -->
+      @if (errorMessage()) {
+        <div class="message error-message">
+          {{ errorMessage() }}
+        </div>
+      }
+
+      @if (successMessage()) {
+        <div class="message success-message">
+          {{ successMessage() }}
+        </div>
+      }
+
+      <!-- FOOTER ACTIONS -->
+      <footer class="setup-actions">
+
+        @if (currentStep() > 1) {
+          <button
+            type="button"
+            class="back-button"
+            (click)="previousStep()">
+            ← Back
+          </button>
+        } @else {
+          <span class="action-spacer"></span>
+        }
+
+        @if (currentStep() < 4) {
+          <button
+            type="button"
+            class="continue-button"
+            (click)="nextStep()">
+            Continue <span>→</span>
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="continue-button activate-button"
+            (click)="activatePlan()">
+            Activate my plan <span>→</span>
+          </button>
+        }
+
+      </footer>
+
+    </main>
+
+    <footer class="page-footer">
+      <span>BUILT FOR THE WORK.</span>
+      <span>LIFTR © 2026</span>
+    </footer>
+
+  </div>
+</div>
