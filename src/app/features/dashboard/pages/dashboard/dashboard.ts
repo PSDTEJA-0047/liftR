@@ -28,6 +28,22 @@ interface TrainingDay {
   isRestDay: boolean;
 }
 
+interface ExercisePrescription {
+  name: string;
+  sets: number;
+  reps: number;
+  restSeconds: number;
+  weight: number;
+}
+
+interface PendingWorkout {
+  date: string;
+  workout: string;
+  focus: string;
+  mainLift: string;
+  exerciseList: string[];
+}
+
 interface ChatMessage {
   role: 'user' | 'model';
   text: string;
@@ -105,7 +121,13 @@ readonly planActivationDate = signal<string | null>(null);
   readonly restDay = signal('Sunday');
   readonly selectedDayIndex = signal(0);
   readonly profileMenuOpen = signal(false);
-  readonly todayWorkoutExpanded = signal(false);
+  readonly todayWorkoutExpanded = signal(true);
+  readonly expandedExerciseIndex = signal<number | null>(0);
+  readonly pendingWorkout = signal<PendingWorkout | null>(null);
+  readonly exerciseWeights = signal<Record<number, number>>({});
+  readonly completedSets = signal<Record<string, boolean>>({});
+  readonly restTimerRemaining = signal(0);
+  private restTimerInterval?: ReturnType<typeof setInterval>;
 
   readonly restDayOptions = [
     'Monday',
@@ -127,6 +149,33 @@ readonly planActivationDate = signal<string | null>(null);
 
   readonly showWorkoutPreview = computed(
     () => this.selectedDayIndex() !== 0
+  );
+
+  readonly workoutExercises = computed<ExercisePrescription[]>(() => {
+    const names = this.pendingWorkout()?.exerciseList ?? this.todayWorkout().exerciseList;
+    const planDay = this.getActivePlanDay(this.todayWorkout().date);
+    return names.map((name, index) => {
+      const planned = planDay?.exercises?.find(item => item.name === name);
+      const defaults = this.getExerciseDefaults(name, index);
+      return {
+        name,
+        sets: Number(planned?.sets) || defaults.sets,
+        reps: Number(planned?.reps) || defaults.reps,
+        restSeconds: Number(planned?.restSeconds) || defaults.restSeconds,
+        weight: 0
+      };
+    });
+  });
+
+  readonly workoutProgress = computed(() => {
+    const exercises = this.workoutExercises();
+    const total = exercises.reduce((sum, exercise) => sum + exercise.sets, 0);
+    const completed = Object.values(this.completedSets()).filter(Boolean).length;
+    return { total, completed: Math.min(completed, total), percentage: total ? Math.round(Math.min(completed, total) / total * 100) : 0 };
+  });
+
+  readonly estimatedWorkoutMinutes = computed(() =>
+    Math.max(15, Math.round(this.workoutExercises().reduce((sum, item) => sum + item.sets * (45 + item.restSeconds), 0) / 60))
   );
 
   // ==========================================
@@ -320,6 +369,8 @@ readonly planActivationDate = signal<string | null>(null);
 
     this.loadWorkoutLogs();
     this.loadActiveWorkoutPlan();
+    this.restoreWorkoutProgress();
+    this.persistWorkoutProgress();
     void this.loadDailyMotivation();
 
     this.dateRefreshInterval = setInterval(() => {
@@ -335,6 +386,14 @@ readonly planActivationDate = signal<string | null>(null);
       this.currentDate.set(now);
 
       if (dateChanged) {
+        if (this.workoutProgress().percentage < 100) {
+          this.carryForwardIfIncomplete();
+        } else {
+          this.pendingWorkout.set(null);
+          this.completedSets.set({});
+          this.exerciseWeights.set({});
+          localStorage.removeItem('liftr-workout-progress');
+        }
         this.days.set(this.buildDays());
         this.selectedDayIndex.set(0);
         void this.loadDailyMotivation();
@@ -545,6 +604,123 @@ private buildDays(): TrainingDay[] {
     return workouts[day];
   }
 
+  private getExerciseDefaults(name: string, index: number): { sets: number; reps: number; restSeconds: number } {
+    const lower = name.toLowerCase();
+    if (/squat|deadlift|bench press|romanian deadlift/.test(lower)) return { sets: 4, reps: 5, restSeconds: 180 };
+    if (/plank|hold/.test(lower)) return { sets: 3, reps: 45, restSeconds: 60 };
+    if (/raise|curl|pushdown|extension|fly|face pull|pulldown|row|press/.test(lower)) return { sets: 3, reps: 10, restSeconds: 75 };
+    return { sets: index === 0 ? 4 : 3, reps: 8, restSeconds: 90 };
+  }
+
+  getExerciseSets(index: number): number[] {
+    return Array.from({ length: this.workoutExercises()[index]?.sets ?? 0 }, (_, set) => set);
+  }
+
+  private setProgressKey(): string {
+    return this.pendingWorkout()?.date ?? this.getLocalDateKey(this.currentDate());
+  }
+
+  private persistWorkoutProgress(): void {
+    localStorage.setItem('liftr-workout-progress', JSON.stringify({
+      date: this.setProgressKey(), completedSets: this.completedSets(),
+      weights: this.exerciseWeights(),
+      snapshot: this.pendingWorkout() ?? {
+        date: this.getLocalDateKey(this.days()[0]?.date ?? this.currentDate()), workout: this.todayWorkout().workout,
+        focus: this.todayWorkout().focus, mainLift: this.todayWorkout().mainLift,
+        exerciseList: this.todayWorkout().exerciseList
+      }
+    }));
+  }
+
+  private restoreWorkoutProgress(): void {
+    try {
+      const raw = localStorage.getItem('liftr-workout-progress');
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      this.completedSets.set(saved.completedSets ?? {});
+      this.exerciseWeights.set(saved.weights ?? {});
+      const todayKey = this.getLocalDateKey(this.currentDate());
+      const savedSetValues = Object.values(saved.completedSets ?? {});
+      if (saved.snapshot?.date && saved.snapshot.date < todayKey && (!savedSetValues.length || savedSetValues.some(value => !value))) {
+        this.pendingWorkout.set(saved.snapshot);
+      }
+    } catch (error) {
+      console.warn('Unable to restore workout progress:', error);
+    }
+  }
+
+  private carryForwardIfIncomplete(): void {
+    if (this.workoutProgress().percentage < 100 && !this.todayWorkout().isRestDay) {
+      this.pendingWorkout.set({
+        date: this.getLocalDateKey(this.days()[0]?.date ?? this.currentDate()), workout: this.todayWorkout().workout,
+        focus: this.todayWorkout().focus, mainLift: this.todayWorkout().mainLift,
+        exerciseList: [...this.todayWorkout().exerciseList]
+      });
+      this.persistWorkoutProgress();
+    }
+  }
+
+  isSetComplete(exerciseIndex: number, setIndex: number): boolean {
+    return !!this.completedSets()[`${exerciseIndex}-${setIndex}`];
+  }
+
+  isExerciseComplete(exerciseIndex: number): boolean {
+    const count = this.workoutExercises()[exerciseIndex]?.sets ?? 0;
+    return count > 0 && this.getExerciseSets(exerciseIndex).every((_, setIndex) => this.isSetComplete(exerciseIndex, setIndex));
+  }
+
+  toggleSetComplete(exerciseIndex: number, setIndex: number): void {
+    const key = `${exerciseIndex}-${setIndex}`;
+    this.completedSets.update(current => ({ ...current, [key]: !current[key] }));
+    this.persistWorkoutProgress();
+    if (this.workoutProgress().percentage === 100) {
+      const log = {
+        date: new Date().toISOString(),
+        exercise: this.pendingWorkout()?.workout ?? this.todayWorkout().workout,
+        category: 'Workout',
+        sets: [{ weight: 0, reps: this.workoutProgress().total, sets: 1 }]
+      };
+      const existing = this.workoutLogs();
+      if (!existing.some(item => item.exercise === log.exercise && this.getLocalDateKey(new Date(item.date)) === this.getLocalDateKey(new Date()))) {
+        this.workoutLogs.set([...existing, log]);
+        localStorage.setItem('liftr-workout-logs', JSON.stringify(this.workoutLogs()));
+      }
+      this.pendingWorkout.set(null);
+      localStorage.removeItem('liftr-workout-progress');
+    }
+  }
+
+  updateExerciseWeight(index: number, event: Event): void {
+    const value = Number((event.target as HTMLInputElement).value);
+    if (!Number.isFinite(value) || value < 0) return;
+    this.exerciseWeights.update(current => ({ ...current, [index]: value }));
+    this.persistWorkoutProgress();
+  }
+
+  toggleExerciseDetails(index: number): void {
+    this.expandedExerciseIndex.update(current => current === index ? null : index);
+  }
+
+  startRestTimer(seconds: number): void {
+    this.stopRestTimer();
+    this.restTimerRemaining.set(seconds);
+    this.restTimerInterval = setInterval(() => {
+      const next = this.restTimerRemaining() - 1;
+      this.restTimerRemaining.set(Math.max(0, next));
+      if (next <= 0) this.stopRestTimer();
+    }, 1000);
+  }
+
+  stopRestTimer(): void {
+    if (this.restTimerInterval) clearInterval(this.restTimerInterval);
+    this.restTimerInterval = undefined;
+    this.restTimerRemaining.set(0);
+  }
+
+  formatRestTimer(seconds: number): string {
+    return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
+  }
+
   toggleTodayWorkout(): void {
     this.todayWorkoutExpanded.update(expanded => !expanded);
   }
@@ -589,6 +765,7 @@ private buildDays(): TrainingDay[] {
       maximumFractionDigits: 0
     }).format(value);
   }
+
 
   // ==========================================
   // DAILY AI MOTIVATION
@@ -1004,5 +1181,6 @@ private loadActiveWorkoutPlan(): void {
     if (this.dateRefreshInterval) {
       clearInterval(this.dateRefreshInterval);
     }
+    this.stopRestTimer();
   }
 }
