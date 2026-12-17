@@ -1,3 +1,10 @@
+export interface ProgressionSettings {
+  enabled: boolean;
+  method: 'performance-based' | 'weekly';
+  upperBodyIncrementKg: number;
+  lowerBodyIncrementKg: number;
+  isolationIncrementKg: number;
+}
 
 export interface WorkoutExercise {
   name: string;
@@ -22,4 +29,5 @@ export interface WorkoutPlan {
   splitName: string;
   cycleLength: number;
   days: WorkoutDay[];
+  progression?: ProgressionSettings;
 }

@@ -8,7 +8,6 @@
         <span class="brand-mark">L</span>
         <span>LIFTR</span>
       </a>
-
       <span class="header-caption">YOUR TRAINING, YOUR WAY</span>
     </header>
 
@@ -20,10 +19,7 @@
       </div>
 
       <div class="progress-track">
-        <div
-          class="progress-value"
-          [style.width.%]="progress()">
-        </div>
+        <div class="progress-value" [style.width.%]="progress()"></div>
       </div>
 
       <div class="step-labels">
@@ -66,7 +62,6 @@
                   class="choice-card"
                   [class.selected]="goal() === item"
                   (click)="goal.set(item)">
-
                   <span class="choice-indicator"></span>
                   <span>{{ item }}</span>
                 </button>
@@ -84,9 +79,7 @@
                   class="experience-card"
                   [class.selected]="experience() === item"
                   (click)="experience.set(item)">
-
                   <span class="experience-title">{{ item }}</span>
-
                   <span class="experience-description">
                     @if (item === 'Beginner') {
                       New to structured training
@@ -120,13 +113,11 @@
 
           <div class="form-section">
             <label class="field-label">Available equipment</label>
-
             <select
               class="setup-select"
               [ngModel]="equipment()"
               (ngModelChange)="equipment.set($event)"
               name="equipment">
-
               <option>Full gym</option>
               <option>Home gym</option>
               <option>Dumbbells only</option>
@@ -151,7 +142,6 @@
           </div>
 
           <div class="method-list">
-
             @for (method of methods; track method.id) {
               <button
                 type="button"
@@ -180,7 +170,6 @@
                 <span class="method-radio"></span>
               </button>
             }
-
           </div>
 
         </section>
@@ -201,7 +190,6 @@
 
           <div class="form-section">
             <label class="field-label">Programme name</label>
-
             <input
               class="setup-input"
               type="text"
@@ -215,7 +203,6 @@
           @if (selectedMethod() === 'upload') {
             <div class="upload-panel">
               <div class="upload-icon">↥</div>
-
               <h3>Bring your existing programme</h3>
               <p>Upload your workout plan as a PDF or Excel file.</p>
 
@@ -283,6 +270,83 @@
             </div>
           }
 
+          <!-- PROGRESSIVE OVERLOAD -->
+          <section class="progression-settings">
+            <div class="progression-settings-heading">
+              <div>
+                <span class="eyebrow">SMART PROGRESSION</span>
+                <h2>Progressive overload</h2>
+                <p>
+                  Choose how LIFTR should suggest load increases
+                  during your workouts.
+                </p>
+              </div>
+
+              <label class="progression-switch">
+                <input
+                  type="checkbox"
+                  [ngModel]="progressionEnabled()"
+                  (ngModelChange)="progressionEnabled.set($event)"
+                  name="progressionEnabled">
+                <span>{{ progressionEnabled() ? 'On' : 'Off' }}</span>
+              </label>
+            </div>
+
+            @if (progressionEnabled()) {
+              <label class="progression-field">
+                <span>Progression approach</span>
+                <select
+                  class="setup-select"
+                  [ngModel]="progressionMethod()"
+                  (ngModelChange)="progressionMethod.set($event)"
+                  name="progressionMethod">
+                  <option value="performance-based">Performance-based</option>
+                  <option value="weekly">Weekly target increases</option>
+                </select>
+              </label>
+
+              <div class="progression-increments">
+                <label>
+                  <span>Upper body (kg)</span>
+                  <input
+                    type="number"
+                    min="0.25"
+                    step="0.25"
+                    [ngModel]="upperBodyIncrementKg()"
+                    (ngModelChange)="upperBodyIncrementKg.set(+$event)"
+                    name="upperBodyIncrementKg">
+                </label>
+
+                <label>
+                  <span>Lower body (kg)</span>
+                  <input
+                    type="number"
+                    min="0.5"
+                    step="0.5"
+                    [ngModel]="lowerBodyIncrementKg()"
+                    (ngModelChange)="lowerBodyIncrementKg.set(+$event)"
+                    name="lowerBodyIncrementKg">
+                </label>
+
+                <label>
+                  <span>Isolation (kg)</span>
+                  <input
+                    type="number"
+                    min="0.25"
+                    step="0.25"
+                    [ngModel]="isolationIncrementKg()"
+                    (ngModelChange)="isolationIncrementKg.set(+$event)"
+                    name="isolationIncrementKg">
+                </label>
+              </div>
+
+              <small class="progression-help">
+                These are suggestions, not automatic increases.
+                Review technique and effort before adding load.
+              </small>
+            }
+          </section>
+
           <!-- WORKOUT DAYS -->
           <div class="editor-heading">
             <div>
@@ -299,7 +363,6 @@
           </div>
 
           <div class="workout-days">
-
             @for (day of days(); track $index; let dayIndex = $index) {
               <article class="day-editor">
 
@@ -342,7 +405,6 @@
                 </div>
 
                 @if (!day.isRestDay) {
-
                   <div class="exercise-list">
 
                     @for (exercise of day.exercises; track $index; let exerciseIndex = $index) {
@@ -358,7 +420,6 @@
                         </div>
 
                         <div class="exercise-fields">
-
                           <label>
                             <span>Sets</span>
                             <input
@@ -395,7 +456,6 @@
                               [(ngModel)]="exercise.restSeconds"
                               [name]="'rest' + dayIndex + '-' + exerciseIndex">
                           </label>
-
                         </div>
 
                         <button
@@ -407,7 +467,6 @@
 
                       </div>
                     }
-
                   </div>
 
                   <button
@@ -416,7 +475,6 @@
                     (click)="addExercise(dayIndex)">
                     + Add exercise
                   </button>
-
                 } @else {
                   <div class="rest-day-message">
                     Recovery is part of progress.
@@ -425,7 +483,6 @@
 
               </article>
             }
-
           </div>
 
         </section>

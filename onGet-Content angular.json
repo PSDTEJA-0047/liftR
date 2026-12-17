@@ -1,0 +1,34 @@
+warning: in the working copy of 'angular.json', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/angular.json b/angular.json[m
+[1mindex e03031c..23e2286 100644[m
+[1m--- a/angular.json[m
+[1m+++ b/angular.json[m
+[36m@@ -56,17 +56,17 @@[m
+           "configurations": {[m
+             "production": {[m
+               "budgets": [[m
+[31m-                {[m
+[31m-                  "type": "initial",[m
+[31m-                  "maximumWarning": "500kB",[m
+[31m-                  "maximumError": "1MB"[m
+[31m-                },[m
+[31m-                {[m
+[31m-                  "type": "anyComponentStyle",[m
+[31m-                  "maximumWarning": "4kB",[m
+[31m-                  "maximumError": "8kB"[m
+[31m-                }[m
+[31m-              ],[m
+[32m+[m[32m  {[m
+[32m+[m[32m    "type": "initial",[m
+[32m+[m[32m    "maximumWarning": "1.5mb",[m
+[32m+[m[32m    "maximumError": "2mb"[m
+[32m+[m[32m  },[m
+[32m+[m[32m  {[m
+[32m+[m[32m    "type": "anyComponentStyle",[m
+[32m+[m[32m    "maximumWarning": "16kb",[m
+[32m+[m[32m    "maximumError": "40kb"[m
+[32m+[m[32m  }[m
+[32m+[m[32m],[m
+               "outputHashing": "all"[m
+             },[m
+             "development": {[m

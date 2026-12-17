@@ -26,6 +26,14 @@ interface WorkoutDayDraft {
   exercises: ExerciseDraft[];
 }
 
+interface ProgressionSettings {
+  enabled: boolean;
+  method: 'performance-based' | 'weekly';
+  upperBodyIncrementKg: number;
+  lowerBodyIncrementKg: number;
+  isolationIncrementKg: number;
+}
+
 @Component({
   selector: 'app-plan-setup',
   standalone: true,
@@ -45,6 +53,13 @@ export class PlanSetup {
   readonly experience = signal('Intermediate');
   readonly trainingDays = signal(6);
   readonly equipment = signal('Full gym');
+
+  // Progressive overload preferences saved with the activated plan.
+  readonly progressionEnabled = signal(true);
+  readonly progressionMethod = signal<'performance-based' | 'weekly'>('performance-based');
+  readonly upperBodyIncrementKg = signal(2.5);
+  readonly lowerBodyIncrementKg = signal(2.5);
+  readonly isolationIncrementKg = signal(1.25);
 
   readonly planName = signal('My Training Plan');
   readonly aiRequest = signal('');
@@ -194,7 +209,8 @@ export class PlanSetup {
       goal: this.goal(),
       experience: this.experience(),
       trainingDays: this.trainingDays(),
-      equipment: this.equipment()
+      equipment: this.equipment(),
+      progression: this.getProgressionSettings()
     };
 
     localStorage.setItem(
@@ -414,6 +430,16 @@ export class PlanSetup {
     }
   }
 
+  private getProgressionSettings(): ProgressionSettings {
+    return {
+      enabled: this.progressionEnabled(),
+      method: this.progressionMethod(),
+      upperBodyIncrementKg: this.upperBodyIncrementKg(),
+      lowerBodyIncrementKg: this.lowerBodyIncrementKg(),
+      isolationIncrementKg: this.isolationIncrementKg()
+    };
+  }
+
   private buildWorkoutPlan(): WorkoutPlan {
     const planDays: WorkoutDay[] = this.days().map((day, index) => ({
       dayNumber: index + 1,
@@ -439,7 +465,8 @@ export class PlanSetup {
       planName: this.planName().trim(),
       splitName: this.getSplitName(),
       cycleLength: planDays.length,
-      days: planDays
+      days: planDays,
+      progression: this.getProgressionSettings()
     };
   }
 

@@ -1033,3 +1033,72 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+.progression-settings {
+  margin: 28px 0;
+  padding: 20px;
+  border: 1px solid var(--color-border, #dfe3d8);
+  border-radius: 14px;
+  background: var(--color-surface, #fff);
+}
+
+.progression-settings-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.progression-settings-heading h2 {
+  margin: 5px 0;
+  font-size: 18px;
+}
+
+.progression-settings-heading p,
+.progression-help {
+  color: var(--color-text-muted, #73796d);
+  font-size: 13px;
+}
+
+.progression-switch,
+.progression-field,
+.progression-increments label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--color-text, #252820);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.progression-switch {
+  flex-direction: row;
+  align-items: center;
+}
+
+.progression-increments {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.progression-increments input {
+  width: 100%;
+  min-width: 0;
+}
+
+.progression-help {
+  display: block;
+  margin-top: 12px;
+}
+
+@media (max-width: 600px) {
+  .progression-settings-heading {
+    flex-direction: column;
+  }
+
+  .progression-increments {
+    grid-template-columns: 1fr;
+  }
+}
