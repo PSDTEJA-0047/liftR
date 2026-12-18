@@ -8,7 +8,16 @@ import {
 } from '@angular/core';
 
 import { Router, RouterLink } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 import { Gemini } from '../../../../core/services/gemini';
+import { AuthService } from '../../../../core/services/auth';
+import { WorkoutsService } from '../../../../core/services/workouts';
+import { ExerciseRemindersService } from '../../../../core/services/exercise-reminders';
+import {
+  WorkoutSessionsService,
+  SaveCompletedSetRequest
+} from '../../../../core/services/workout-sessions';
 import {
   WorkoutPlan,
   WorkoutDay
@@ -42,6 +51,7 @@ interface PendingWorkout {
   focus: string;
   mainLift: string;
   exerciseList: string[];
+  isRestDay?: boolean;
 }
 
 interface ChatMessage {
@@ -91,6 +101,7 @@ interface ChartPoint {
   height: number;
 }
 interface ExerciseReminder {
+  id?: string;
   exerciseName: string;
   weight: number;
   savedDate: string;
@@ -111,8 +122,18 @@ export class Dashboard implements OnDestroy {
 
   private readonly router = inject(Router);
   private readonly gemini = inject(Gemini);
+  private readonly authService = inject(AuthService);
+  private readonly workoutsService = inject(WorkoutsService);
+  private readonly workoutSessionsService = inject(WorkoutSessionsService);
+  private readonly exerciseRemindersService = inject(ExerciseRemindersService);
+  private activeWorkoutSessionId: string | null = null;
+  private startingWorkoutSession: Promise<string | null> | null = null;
+  private sessionSyncQueue: Promise<void> = Promise.resolve();
+
 
   private dateRefreshInterval?: ReturnType<typeof setInterval>;
+  private scheduleShiftDays = 0;
+  private readonly scheduleShiftStorageKey = 'liftr-schedule-shift-days';
 readonly exerciseReminders = signal<ExerciseReminder[]>([]);
 readonly reminderWeightInputs = signal<Record<number, number>>({});
   // ==========================================
@@ -378,20 +399,12 @@ readonly planActivationDate = signal<string | null>(null);
 
   constructor() {
 
-    const savedUser = sessionStorage.getItem('liftr-demo-user');
+    const currentUser = this.authService.getCurrentUser();
 
-    if (savedUser) {
-      try {
-        const user = JSON.parse(savedUser);
-        const fullName = user.fullName || 'Athlete';
-
-        this.userName.set(fullName.split(' ')[0]);
-        this.userEmail.set(user.email || '');
-
-      } catch {
-        this.userName.set('Athlete');
-        this.userEmail.set('');
-      }
+    if (currentUser) {
+      const fullName = currentUser.fullName || 'Athlete';
+      this.userName.set(fullName.split(' ')[0]);
+      this.userEmail.set(currentUser.email || '');
     }
 
     const savedRestDay = sessionStorage.getItem('liftr-rest-day');
@@ -403,6 +416,12 @@ readonly planActivationDate = signal<string | null>(null);
       this.restDay.set(savedRestDay);
       this.days.set(this.buildDays());
     }
+
+    const savedScheduleShift = Number(localStorage.getItem(this.scheduleShiftStorageKey) ?? '0');
+    this.scheduleShiftDays = Number.isInteger(savedScheduleShift) && savedScheduleShift >= 0
+      ? savedScheduleShift
+      : 0;
+    this.days.set(this.buildDays());
 
     this.loadWorkoutLogs();
     this.loadActiveWorkoutPlan();
@@ -444,6 +463,168 @@ readonly planActivationDate = signal<string | null>(null);
   // DATE HELPERS
   // ==========================================
 
+  // ==========================================
+  // POSTGRESQL WORKOUT SESSION SYNC
+  // ==========================================
+
+  private async restoreWorkoutSessionFromApi(): Promise<void> {
+    try {
+      const history = await firstValueFrom(
+        this.workoutSessionsService.getHistory()
+      );
+
+      const logs: WorkoutLog[] = [];
+      for (const session of history) {
+        const grouped = new Map<string, WorkoutSet[]>();
+        for (const set of session.sets ?? []) {
+          if (!set.isCompleted) continue;
+          const current = grouped.get(set.exerciseName) ?? [];
+          current.push({
+            weight: set.weightKg ?? undefined,
+            reps: set.repsCompleted ?? 0,
+            sets: 1
+          });
+          grouped.set(set.exerciseName, current);
+        }
+
+        for (const [exercise, sets] of grouped) {
+          logs.push({
+            date: `${session.workoutDate}T12:00:00`,
+            exercise,
+            category: 'LIFTR session',
+            sets
+          });
+        }
+      }
+      this.workoutLogs.set(logs);
+      localStorage.setItem('liftr-workout-logs', JSON.stringify(logs));
+
+      const todayKey = this.getLocalDateKey(this.currentDate());
+      const carryDate = this.carryForwardCandidate()?.sourceDate;
+      const activeSession = history.find(session =>
+        session.status === 'in-progress' &&
+        String(session.workoutDate).slice(0, 10) === (carryDate ?? todayKey)
+      );
+      if (!activeSession) return;
+
+      this.activeWorkoutSessionId = activeSession.id;
+
+      // Keep yesterday's session attached while the athlete decides whether
+      // to continue it or start today's workout fresh.
+      if (carryDate) return;
+      const exerciseList = this.pendingWorkout()?.exerciseList ??
+        this.todayWorkout().exerciseList;
+      const completed: Record<string, boolean> = {};
+      const weights: Record<string, number> = {};
+      const exerciseWeights: Record<number, number> = {};
+
+      for (const savedSet of activeSession.sets ?? []) {
+        const index = exerciseList.findIndex(name =>
+          this.normalizeExerciseName(name) ===
+          this.normalizeExerciseName(savedSet.exerciseName)
+        );
+        if (index < 0) continue;
+
+        const setIndex = Math.max(0, savedSet.setNumber - 1);
+        if (savedSet.isCompleted) completed[`${index}-${setIndex}`] = true;
+        if (savedSet.weightKg !== null && savedSet.weightKg !== undefined) {
+          weights[`${index}-${setIndex}`] = savedSet.weightKg;
+          exerciseWeights[index] = savedSet.weightKg;
+        }
+      }
+
+      this.completedSets.set(completed);
+      this.setWeights.set(weights);
+      this.exerciseWeights.set(exerciseWeights);
+      this.persistWorkoutProgress();
+    } catch (error) {
+      console.error('Unable to restore workout sessions from the API:', error);
+    }
+  }
+
+  private async ensureWorkoutSession(): Promise<string | null> {
+    if (this.activeWorkoutSessionId) return this.activeWorkoutSessionId;
+    if (this.startingWorkoutSession) return this.startingWorkoutSession;
+
+    this.startingWorkoutSession = (async () => {
+      const plan = this.activeWorkoutPlan() as
+        (WorkoutPlan & { id?: string }) | null;
+      const workoutName = this.pendingWorkout()?.workout ??
+        this.todayWorkout().workout;
+      const workoutDate = this.pendingWorkout()?.date ??
+        this.getLocalDateKey(this.currentDate());
+
+      const session = await firstValueFrom(
+        this.workoutSessionsService.start({
+          workoutName,
+          workoutPlanId: plan?.id ?? null,
+          workoutDate
+        })
+      );
+      this.activeWorkoutSessionId = session.id;
+      return session.id;
+    })().catch(error => {
+      console.error('Unable to start workout session in PostgreSQL:', error);
+      return null;
+    }).finally(() => {
+      this.startingWorkoutSession = null;
+    });
+
+    return this.startingWorkoutSession!;
+  }
+
+  private buildSessionSetPayload(): SaveCompletedSetRequest[] {
+    const payload: SaveCompletedSetRequest[] = [];
+    this.workoutExercises().forEach((exercise, exerciseIndex) => {
+      this.getExerciseSets(exerciseIndex).forEach((_, setIndex) => {
+        payload.push({
+          exerciseName: exercise.name,
+          setNumber: setIndex + 1,
+          weightKg: this.getSetWeight(exerciseIndex, setIndex),
+          repsCompleted: this.getRepCountForLogging(exercise.reps),
+          isCompleted: this.isSetComplete(exerciseIndex, setIndex)
+        });
+      });
+    });
+    return payload;
+  }
+
+  private syncWorkoutSession(): Promise<void> {
+    this.sessionSyncQueue = this.sessionSyncQueue.then(async () => {
+      const sessionId = await this.ensureWorkoutSession();
+      if (!sessionId) return;
+
+      const payload = this.buildSessionSetPayload();
+      if (payload.length) {
+        await firstValueFrom(
+          this.workoutSessionsService.saveSets(sessionId, payload)
+        );
+      }
+    }).catch(error => {
+      console.error('Unable to save workout sets to PostgreSQL:', error);
+    });
+    return this.sessionSyncQueue;
+  }
+
+  private async finishWorkoutSession(): Promise<void> {
+    await this.syncWorkoutSession();
+    const sessionId = this.activeWorkoutSessionId;
+    if (!sessionId) return;
+
+    try {
+      const payload = this.buildSessionSetPayload();
+      if (payload.length) {
+        await firstValueFrom(
+          this.workoutSessionsService.saveSets(sessionId, payload)
+        );
+      }
+      await firstValueFrom(this.workoutSessionsService.finish(sessionId));
+      this.activeWorkoutSessionId = null;
+    } catch (error) {
+      console.error('Unable to finish workout session in PostgreSQL:', error);
+    }
+  }
+
   private getLocalDateKey(date: Date): string {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -469,6 +650,10 @@ private buildDays(): TrainingDay[] {
     const dayName = new Intl.DateTimeFormat('en-US', {
       weekday: 'long'
     }).format(date);
+    const scheduleDate = new Date(date.getFullYear(), date.getMonth(), date.getDate() - this.scheduleShiftDays);
+    const scheduleDayName = new Intl.DateTimeFormat('en-US', {
+      weekday: 'long'
+    }).format(scheduleDate);
 
     const activePlanDay = this.getActivePlanDay(date);
 
@@ -499,8 +684,8 @@ private buildDays(): TrainingDay[] {
     }
 
     // Fallback to the existing default schedule.
-    const isRestDay = dayName === this.restDay();
-    const workoutDetails = this.getWorkoutDetails(dayName);
+    const isRestDay = scheduleDayName === this.restDay();
+    const workoutDetails = this.getWorkoutDetails(scheduleDayName);
 
     const exerciseList = isRestDay
       ? [
@@ -666,7 +851,8 @@ private buildDays(): TrainingDay[] {
       snapshot: this.pendingWorkout() ?? {
         date: this.getLocalDateKey(this.days()[0]?.date ?? this.currentDate()), workout: this.todayWorkout().workout,
         focus: this.todayWorkout().focus, mainLift: this.todayWorkout().mainLift,
-        exerciseList: this.todayWorkout().exerciseList
+        exerciseList: this.todayWorkout().exerciseList,
+        isRestDay: this.todayWorkout().isRestDay
       }
     }));
   }
@@ -686,10 +872,12 @@ private buildDays(): TrainingDay[] {
         Object.values(completedSets).some(value => value === true) ||
         Object.keys(weights).length > 0 ||
         Object.keys(setWeights).length > 0;
+      const previousWasRestDay = saved.snapshot?.isRestDay === true ||
+        /rest|recovery/i.test(String(saved.snapshot?.workout ?? ''));
 
-      // Never silently restore yesterday's sets into today's scheduled workout.
-      // Keep the previous session untouched until the user chooses what to do.
-      if (savedDate && savedDate < todayKey && hasSavedWork && saved.snapshot) {
+      // Prompt for a missed training day even when the athlete never entered
+      // the dashboard or saved a set. Do not carry a scheduled rest day.
+      if (savedDate && savedDate < todayKey && saved.snapshot && !previousWasRestDay) {
         this.carryForwardCandidate.set({
           snapshot: saved.snapshot,
           completedSets,
@@ -723,7 +911,8 @@ private buildDays(): TrainingDay[] {
       workout: this.todayWorkout().workout,
       focus: this.todayWorkout().focus,
       mainLift: this.todayWorkout().mainLift,
-      exerciseList: [...this.todayWorkout().exerciseList]
+      exerciseList: [...this.todayWorkout().exerciseList],
+      isRestDay: this.todayWorkout().isRestDay
     };
 
     this.carryForwardCandidate.set({
@@ -736,11 +925,68 @@ private buildDays(): TrainingDay[] {
     this.carryForwardPromptOpen.set(true);
   }
 
+  private createRemindersFromMissedWorkout(candidate: CarryForwardCandidate): void {
+    const reminders = [...this.exerciseReminders()];
+    const savedDate = candidate.sourceDate;
+
+    const missedDate = new Date(`${savedDate}T00:00:00`);
+    const missedPlanDay = this.getActivePlanDay(missedDate);
+
+    candidate.snapshot.exerciseList.forEach((exerciseName, exerciseIndex) => {
+      const plannedSets = missedPlanDay?.exercises?.find(item =>
+        this.normalizeExerciseName(item.name) === this.normalizeExerciseName(exerciseName)
+      )?.sets;
+      const sets = Number(plannedSets) || this.getExerciseDefaults(exerciseName, exerciseIndex).sets;
+      let rememberedWeight: number | null = null;
+      let hasUnfinishedSet = false;
+
+      for (let setIndex = 0; setIndex < sets; setIndex++) {
+        const key = `${exerciseIndex}-${setIndex}`;
+        const completed = candidate.completedSets[key] === true;
+        if (!completed) {
+          hasUnfinishedSet = true;
+          const weight = candidate.setWeights[key] ?? candidate.weights[exerciseIndex];
+          if (typeof weight === 'number' && Number.isFinite(weight) && weight > 0) {
+            rememberedWeight = weight;
+          }
+        }
+      }
+
+      // Only remind about a load the athlete actually entered or attempted.
+      if (!hasUnfinishedSet || rememberedWeight === null) return;
+
+      const normalizedName = this.normalizeExerciseName(exerciseName);
+      const reminder: ExerciseReminder = {
+        exerciseName: normalizedName,
+        weight: rememberedWeight,
+        savedDate,
+        handled: false
+      };
+
+      const existingIndex = reminders.findIndex(item =>
+        item.exerciseName === normalizedName && !item.handled
+      );
+      if (existingIndex >= 0) reminders.splice(existingIndex, 1);
+      reminders.push(reminder);
+    });
+
+    this.exerciseReminders.set(reminders);
+    this.saveExerciseReminders();
+  }
+
   continuePreviousWorkout(): void {
     const candidate = this.carryForwardCandidate();
     if (!candidate) return;
 
     const todayKey = this.getLocalDateKey(this.currentDate());
+
+    // Move the entire plan forward by one calendar day. The missed workout
+    // occupies today, and every later workout/rest day moves forward with it.
+    this.scheduleShiftDays += 1;
+    localStorage.setItem(this.scheduleShiftStorageKey, String(this.scheduleShiftDays));
+    this.days.set(this.buildDays());
+    this.selectedDayIndex.set(0);
+
     this.pendingWorkout.set({ ...candidate.snapshot, date: todayKey });
     this.completedSets.set({ ...candidate.completedSets });
     this.exerciseWeights.set({ ...candidate.weights });
@@ -751,7 +997,41 @@ private buildDays(): TrainingDay[] {
     this.persistWorkoutProgress();
   }
 
-  startTodaysWorkoutFresh(): void {
+  async startTodaysWorkoutFresh(): Promise<void> {
+    const missedWorkout = this.carryForwardCandidate();
+
+    if (missedWorkout) {
+      this.createRemindersFromMissedWorkout(missedWorkout);
+
+      try {
+        // Prefer the already-restored session ID. If restoration has not
+        // completed yet, locate the matching unfinished session by date/name.
+        let sessionId = this.activeWorkoutSessionId;
+
+        if (!sessionId) {
+          const history = await firstValueFrom(
+            this.workoutSessionsService.getHistory()
+          );
+          const matchingSession = history.find(session =>
+            session.status === 'in-progress' &&
+            String(session.workoutDate).slice(0, 10) === missedWorkout.sourceDate &&
+            this.normalizeExerciseName(session.workoutName) ===
+              this.normalizeExerciseName(missedWorkout.snapshot.workout)
+          );
+          sessionId = matchingSession?.id ?? null;
+        }
+
+        if (sessionId) {
+          await firstValueFrom(this.workoutSessionsService.skip(sessionId));
+        }
+      } catch (error) {
+        // Keep the dashboard usable if the API is temporarily unavailable.
+        // The error is visible in the console so it can be diagnosed.
+        console.error('Unable to mark the missed workout as skipped:', error);
+      }
+    }
+
+    this.activeWorkoutSessionId = null;
     this.carryForwardCandidate.set(null);
     this.carryForwardPromptOpen.set(false);
     this.pendingWorkout.set(null);
@@ -768,6 +1048,7 @@ private buildDays(): TrainingDay[] {
   }
 
   private resetWorkoutProgressForNewDay(): void {
+    this.activeWorkoutSessionId = null;
     this.pendingWorkout.set(null);
     this.completedSets.set({});
     this.exerciseWeights.set({});
@@ -776,6 +1057,7 @@ private buildDays(): TrainingDay[] {
     this.carryForwardPromptOpen.set(false);
     this.pendingSetFlow = null;
     localStorage.removeItem('liftr-workout-progress');
+    this.persistWorkoutProgress();
   }
 
   isSetComplete(exerciseIndex: number, setIndex: number): boolean {
@@ -814,6 +1096,7 @@ private buildDays(): TrainingDay[] {
     };
 
     this.persistWorkoutProgress();
+    void this.syncWorkoutSession();
 
     // Keep the interaction quiet: only ask about load when another set follows.
     if (nextSetIndex !== null) {
@@ -889,6 +1172,7 @@ private buildDays(): TrainingDay[] {
     this.setWeights.update(current => ({ ...current, [key]: weight }));
     this.loadDecision.set(null);
     this.persistWorkoutProgress();
+    void this.syncWorkoutSession();
 
     const flow = this.pendingSetFlow;
     if (flow?.shouldRest) {
@@ -904,21 +1188,99 @@ private normalizeExerciseName(name: string): string {
 }
 
 private saveExerciseReminders(): void {
-  localStorage.setItem(
-    this.reminderStorageKey,
-    JSON.stringify(this.exerciseReminders())
-  );
+  const reminders = this.exerciseReminders();
+
+  // Keep a local cache so reminders remain visible if the network is unavailable.
+  localStorage.setItem(this.reminderStorageKey, JSON.stringify(reminders));
+
+  // PostgreSQL is the source of truth. Save active reminders and mark dismissed
+  // reminders as handled without recreating them.
+  for (const reminder of reminders) {
+    if (reminder.handled) {
+      if (reminder.id) {
+        void firstValueFrom(
+          this.exerciseRemindersService.handleReminder(reminder.id)
+        ).catch(error => {
+          console.error('Unable to mark exercise reminder as handled:', error);
+        });
+      }
+      continue;
+    }
+
+    void firstValueFrom(
+      this.exerciseRemindersService.saveReminder({
+        exerciseName: reminder.exerciseName,
+        lastWeightKg: reminder.weight,
+        lastPerformedDate: reminder.savedDate
+      })
+    ).then(saved => {
+      this.exerciseReminders.update(current =>
+        current.map(item =>
+          this.normalizeExerciseName(item.exerciseName) ===
+            this.normalizeExerciseName(saved.exerciseName)
+            ? { ...item, id: saved.id }
+            : item
+        )
+      );
+      localStorage.setItem(this.reminderStorageKey, JSON.stringify(this.exerciseReminders()));
+    }).catch(error => {
+      console.error('Unable to save exercise reminder to PostgreSQL:', error);
+    });
+  }
 }
 
-private loadExerciseReminders(): void {
+private async loadExerciseReminders(): Promise<void> {
+  // Load the cache first for immediate display and offline fallback.
   try {
     const saved = localStorage.getItem(this.reminderStorageKey);
-
     this.exerciseReminders.set(
       saved ? JSON.parse(saved) as ExerciseReminder[] : []
     );
   } catch {
     this.exerciseReminders.set([]);
+  }
+
+  try {
+    let remote = await firstValueFrom(
+      this.exerciseRemindersService.getReminders()
+    );
+
+    const remoteNames = new Set(
+      remote.map(item => this.normalizeExerciseName(item.exerciseName))
+    );
+
+    // Migrate active reminders created before PostgreSQL integration.
+    for (const cached of this.exerciseReminders()) {
+      const name = this.normalizeExerciseName(cached.exerciseName);
+      if (cached.handled || remoteNames.has(name)) continue;
+
+      await firstValueFrom(
+        this.exerciseRemindersService.saveReminder({
+          exerciseName: cached.exerciseName,
+          lastWeightKg: cached.weight,
+          lastPerformedDate: cached.savedDate
+        })
+      );
+      remoteNames.add(name);
+    }
+
+    remote = await firstValueFrom(
+      this.exerciseRemindersService.getReminders()
+    );
+
+    const reminders: ExerciseReminder[] = remote.map(item => ({
+      id: item.id,
+      exerciseName: this.normalizeExerciseName(item.exerciseName),
+      weight: item.lastWeightKg ?? 0,
+      savedDate: item.lastPerformedDate ?? '',
+      handled: item.isHandled
+    }));
+
+    this.exerciseReminders.set(reminders);
+    localStorage.setItem(this.reminderStorageKey, JSON.stringify(reminders));
+  } catch (error) {
+    // Keep cached reminders usable if the API is temporarily unavailable.
+    console.error('Unable to load exercise reminders from PostgreSQL:', error);
   }
 }
 
@@ -977,6 +1339,7 @@ repeatPreviousWeight(exerciseIndex: number): void {
 
   this.dismissExerciseReminder(exercise.name);
   this.persistWorkoutProgress();
+  void this.syncWorkoutSession();
 }
 
 changeReminderWeight(exerciseIndex: number): void {
@@ -994,6 +1357,7 @@ changeReminderWeight(exerciseIndex: number): void {
 
   this.dismissExerciseReminder(exercise.name);
   this.persistWorkoutProgress();
+  void this.syncWorkoutSession();
 }
 
 updateReminderWeight(exerciseIndex: number, event: Event): void {
@@ -1032,6 +1396,7 @@ dismissExerciseReminder(exerciseName: string): void {
       this.exerciseWeights.update(current => ({ ...current, [index]: value }));
     }
     this.persistWorkoutProgress();
+    void this.syncWorkoutSession();
   }
 
   toggleExerciseDetails(index: number): void {
@@ -1078,7 +1443,7 @@ dismissExerciseReminder(exerciseName: string): void {
     return matches?.length ? Number(matches[matches.length - 1]) : 0;
   }
 
-  private finishWorkout(): void {
+  private async finishWorkout(): Promise<void> {
     const date = new Date().toISOString();
     const workoutName = this.pendingWorkout()?.workout ?? this.todayWorkout().workout;
     const existing = this.workoutLogs();
@@ -1103,6 +1468,8 @@ dismissExerciseReminder(exerciseName: string): void {
       this.workoutLogs.set([...existing, ...newLogs]);
       localStorage.setItem('liftr-workout-logs', JSON.stringify(this.workoutLogs()));
     }
+
+    await this.finishWorkoutSession();
 
     this.pendingWorkout.set(null);
     localStorage.removeItem('liftr-workout-progress');
@@ -1266,7 +1633,7 @@ Rules:
   }
 
   logout(): void {
-    sessionStorage.removeItem('liftr-demo-user');
+    this.authService.logout();
     this.router.navigate(['/login']);
   }
 
@@ -1366,27 +1733,54 @@ Rules:
   // ==========================================
   // CREATE WORKOUT PLAN
   // ==========================================
-activateWorkoutPlan(): void {
+async activateWorkoutPlan(): Promise<void> {
   const plan = this.draftWorkoutPlan();
 
-  if (!plan) {
+  if (!plan || this.aiLoading()) {
     return;
   }
 
-  const activationDate = this.getLocalDateKey(new Date());
+  this.aiLoading.set(true);
+  this.aiError.set('');
 
   try {
+    // Save the AI-created plan to PostgreSQL, then activate that saved plan.
+    const planToSave: WorkoutPlan = {
+      ...plan,
+      days: plan.days.map(day => ({
+        ...day,
+        muscleGroups: day.muscleGroups?.length
+          ? day.muscleGroups
+          : day.dayType === 'rest'
+            ? ['Recovery']
+            : ['General']
+      }))
+    };
+
+    const created = await firstValueFrom(
+      this.workoutsService.createPlan(planToSave)
+    );
+
+    const activated = await firstValueFrom(
+      this.workoutsService.activatePlan(created.id)
+    );
+
+    const activationDate = activated.activationDate
+      ? this.getLocalDateKey(new Date(activated.activationDate))
+      : this.getLocalDateKey(new Date());
+
+    this.activeWorkoutPlan.set(activated);
+    this.planActivationDate.set(activationDate);
+    this.draftWorkoutPlan.set(null);
+
+    // Keep a compatibility cache for the existing dashboard session logic.
     localStorage.setItem(
       'liftr-active-workout-plan',
       JSON.stringify({
-        plan,
+        plan: activated,
         activationDate
       })
     );
-
-    this.activeWorkoutPlan.set(plan);
-    this.planActivationDate.set(activationDate);
-    this.draftWorkoutPlan.set(null);
 
     this.days.set(this.buildDays());
     this.selectedDayIndex.set(0);
@@ -1396,14 +1790,18 @@ activateWorkoutPlan(): void {
       ...messages,
       {
         role: 'model',
-        text: 'Your workout plan is now active! Your dashboard schedule has been updated.'
+        text: 'Your workout plan is now active! It has been saved to your account and your dashboard schedule has been updated.'
       }
     ]);
 
     this.aiMode.set('chat');
   } catch (error) {
-    console.error('Unable to activate workout plan:', error);
-    this.aiError.set('Unable to save your workout plan. Please try again.');
+    console.error('Unable to save and activate workout plan:', error);
+    this.aiError.set(
+      'Unable to save your workout plan to your account. Please check your connection and try again.'
+    );
+  } finally {
+    this.aiLoading.set(false);
   }
 }
 
@@ -1422,7 +1820,7 @@ private getActivePlanDay(date: Date): WorkoutDay | null {
   const current = new Date(
     date.getFullYear(),
     date.getMonth(),
-    date.getDate()
+    date.getDate() - this.scheduleShiftDays
   );
 
   const difference = Math.round(
@@ -1497,13 +1895,60 @@ startWorkoutCreation(): void {
       this.aiLoading.set(false);
     }
   }
-private loadActiveWorkoutPlan(): void {
+private async loadActiveWorkoutPlan(): Promise<void> {
   try {
-    const savedPlan = localStorage.getItem('liftr-active-workout-plan');
+    // PostgreSQL is the source of truth for the active workout plan.
+    const activePlan = await firstValueFrom(
+      this.workoutsService.getActivePlan()
+    );
 
-    if (!savedPlan) {
+    if (
+      activePlan &&
+      Array.isArray(activePlan.days) &&
+      activePlan.days.length > 0 &&
+      activePlan.cycleLength === activePlan.days.length
+    ) {
+      const activationDate = activePlan.activationDate
+        ? this.getLocalDateKey(new Date(activePlan.activationDate))
+        : this.getLocalDateKey(new Date());
+
+      this.activeWorkoutPlan.set(activePlan);
+      this.planActivationDate.set(activationDate);
+      this.days.set(this.buildDays());
+      if (!this.carryForwardPromptOpen()) this.persistWorkoutProgress();
+      await this.restoreWorkoutSessionFromApi();
+
+      localStorage.setItem(
+        'liftr-active-workout-plan',
+        JSON.stringify({
+          plan: activePlan,
+          activationDate
+        })
+      );
+    }
+  } catch (error) {
+    // A 404 means the account has no active plan; don't resurrect a stale cache.
+    if (error instanceof HttpErrorResponse && error.status === 404) {
+      this.activeWorkoutPlan.set(null);
+      this.planActivationDate.set(null);
+      localStorage.removeItem('liftr-active-workout-plan');
+      this.days.set(this.buildDays());
+      if (!this.carryForwardPromptOpen()) this.persistWorkoutProgress();
+      await this.restoreWorkoutSessionFromApi();
       return;
     }
+
+    console.error('Unable to load active workout plan from the API:', error);
+
+    // Temporary offline fallback keeps the dashboard usable if the API is down.
+    this.loadCachedWorkoutPlan();
+  }
+}
+
+private loadCachedWorkoutPlan(): void {
+  try {
+    const savedPlan = localStorage.getItem('liftr-active-workout-plan');
+    if (!savedPlan) return;
 
     const parsed = JSON.parse(savedPlan) as {
       plan: WorkoutPlan;
@@ -1521,9 +1966,10 @@ private loadActiveWorkoutPlan(): void {
       this.days.set(this.buildDays());
     }
   } catch (error) {
-    console.error('Unable to load active workout plan:', error);
+    console.error('Unable to load cached workout plan:', error);
   }
 }
+
   // ==========================================
   // FILE UPLOAD
   // ==========================================

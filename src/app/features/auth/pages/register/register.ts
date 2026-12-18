@@ -1,5 +1,6 @@
 
 import { Component, inject, signal, TemplateRef, ViewChild } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
 
 import {
@@ -12,8 +13,11 @@ import {
 } from '@angular/forms';
 
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { firstValueFrom } from 'rxjs';
 
 import { ThemeService } from '../../../../core/services/theme';
+import { AuthService } from '../../../../core/services/auth';
+import { UserProfileService } from '../../../../core/services/user-profile';
 
 // ==========================================
 // PASSWORD MATCH VALIDATOR
@@ -52,6 +56,8 @@ export class Register {
   private readonly themeService = inject(ThemeService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
+  private readonly authService = inject(AuthService);
+  private readonly userProfileService = inject(UserProfileService);
 
   readonly theme = this.themeService.theme;
 
@@ -277,68 +283,50 @@ export class Register {
 
     if (this.isSubmitting()) return;
 
-    const email = this.emailControl.value.trim().toLowerCase();
-
-    const users = this.getRegisteredUsers();
-
-    const existingUser = users.find(
-      user => user.email === email
-    );
-
-    if (existingUser) {
-      this.registrationError.set(
-        'This email is already registered. Please sign in.'
-      );
-      return;
-    }
-
     this.isSubmitting.set(true);
 
     try {
 
-      // Demo registration delay
-      await new Promise(resolve => setTimeout(resolve, 1200));
-
-      users.push({
-        fullName: this.fullNameControl.value,
-        email,
-        password: this.passwordControl.value
-      });
-
-      sessionStorage.setItem(
-        'liftr-demo-users',
-        JSON.stringify(users)
+      await firstValueFrom(
+        this.authService.register({
+          fullName: this.fullNameControl.value.trim(),
+          email: this.emailControl.value.trim().toLowerCase(),
+          password: this.passwordControl.value
+        })
       );
 
+      // Account created and JWT session established.
       this.showSuccess.set(true);
 
       await new Promise(resolve => setTimeout(resolve, 1400));
 
       this.showSuccess.set(false);
 
-      this.isSubmitting.set(false);
+      // Open existing onboarding dialog.
+      this.openOnboarding();
 
-      // Open onboarding after registration
-      // Navigate to the new onboarding flow
-      void this.router.navigate(['/onboarding/plan-setup']);
+    } catch (error) {
 
-    } catch {
-      this.registrationError.set(
-        'Something went wrong. Please try again.'
-      );
+      const httpError = error as HttpErrorResponse;
 
+      if (httpError.status === 409) {
+        this.registrationError.set(
+          'This email is already registered. Please sign in.'
+        );
+      } else if (httpError.status === 0) {
+        this.registrationError.set(
+          'Unable to connect to LIFTR server. Please try again.'
+        );
+      } else {
+        this.registrationError.set(
+          httpError.error?.message ||
+          'Something went wrong. Please try again.'
+        );
+      }
+
+    } finally {
       this.isSubmitting.set(false);
     }
-  }
-
-  // ==========================================
-  // GET REGISTERED USERS
-  // ==========================================
-
-  private getRegisteredUsers(): any[] {
-    return JSON.parse(
-      sessionStorage.getItem('liftr-demo-users') || '[]'
-    );
   }
 
   // ==========================================
@@ -422,57 +410,111 @@ export class Register {
   // SKIP ONBOARDING
   // ==========================================
 
-  skipOnboarding(): void {
+  async skipOnboarding(): Promise<void> {
 
-    this.saveOnboardingProfile();
+    const saved = await this.saveOnboardingProfile();
+
+    if (!saved) return;
 
     this.dialog.closeAll();
 
-    void this.router.navigate(['/dashboard']);
+    await this.router.navigate(['/onboarding/plan-setup']);
   }
 
   // ==========================================
   // COMPLETE ONBOARDING
   // ==========================================
 
-  finishOnboarding(): void {
+  async finishOnboarding(): Promise<void> {
 
-    this.saveOnboardingProfile();
+    const saved = await this.saveOnboardingProfile();
+
+    if (!saved) return;
 
     this.onboardingComplete.set(true);
 
     this.dialog.closeAll();
 
-    void this.router.navigate(['/dashboard']);
+    await this.router.navigate(['/onboarding/plan-setup']);
   }
 
   // ==========================================
-  // SAVE ONBOARDING PROFILE
+  // SAVE ONBOARDING PROFILE TO POSTGRESQL
   // ==========================================
 
-  private saveOnboardingProfile(): void {
+  private async saveOnboardingProfile(): Promise<boolean> {
 
-    const profile = {
-      age: Number(this.onboardingAge()) || null,
-      height: Number(this.onboardingHeight()) || null,
-      weight: Number(this.onboardingWeight()) || null,
-
-      goal: this.onboardingGoal() || null,
-
-      experience: this.onboardingExperience() || null,
-
-      completed: !!(
-        this.onboardingAge() &&
-        this.onboardingHeight() &&
-        this.onboardingWeight() &&
-        this.onboardingGoal() &&
-        this.onboardingExperience()
-      )
+    const goalLabels: Record<string, string> = {
+      'muscle-gain': 'Build muscle',
+      'fat-loss': 'Lose fat',
+      'recomposition': 'Body recomposition',
+      'fitness': 'Get fitter',
+      'maintain': 'Maintain'
     };
 
-    sessionStorage.setItem(
-      'liftr-onboarding-profile',
-      JSON.stringify(profile)
-    );
+    const experienceLabels: Record<string, string> = {
+      'beginner': 'Beginner',
+      'intermediate': 'Intermediate',
+      'advanced': 'Advanced'
+    };
+
+    const age = Number(this.onboardingAge()) || null;
+    const heightCm = Number(this.onboardingHeight()) || null;
+    const currentWeightKg = Number(this.onboardingWeight()) || null;
+
+    const goal = goalLabels[this.onboardingGoal()] ?? null;
+
+    const experienceLevel =
+      experienceLabels[this.onboardingExperience()] ?? null;
+
+    const profileRequest = {
+      age,
+      heightCm,
+      currentWeightKg,
+      goal,
+      experienceLevel
+    };
+
+    try {
+
+      const savedProfile = await firstValueFrom(
+        this.userProfileService.updateProfile(profileRequest)
+      );
+
+      // Keep the existing session cache for frontend compatibility.
+      const profile = {
+        age: savedProfile.age,
+        height: savedProfile.heightCm,
+        weight: savedProfile.currentWeightKg,
+        goal: savedProfile.goal,
+        experience: savedProfile.experienceLevel,
+        completed: !!(
+          savedProfile.age &&
+          savedProfile.heightCm &&
+          savedProfile.currentWeightKg &&
+          savedProfile.goal &&
+          savedProfile.experienceLevel
+        )
+      };
+
+      sessionStorage.setItem(
+        'liftr-onboarding-profile',
+        JSON.stringify(profile)
+      );
+
+      return true;
+
+    } catch (error) {
+
+      console.error('Failed to save onboarding profile:', error);
+
+      this.dialog.closeAll();
+
+      this.registrationError.set(
+        'Your account was created, but we could not save your profile. Please sign in and try again.'
+      );
+
+      return false;
+    }
   }
 }

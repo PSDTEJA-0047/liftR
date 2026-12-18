@@ -1,6 +1,8 @@
 
 import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+
 import {
   FormControl,
   FormGroup,
@@ -8,7 +10,10 @@ import {
   Validators,
 } from '@angular/forms';
 
+import { firstValueFrom } from 'rxjs';
+
 import { ThemeService } from '../../../../core/services/theme';
+import { AuthService } from '../../../../core/services/auth';
 
 type MascotState = 'workout' | 'watching' | 'angry' | 'celebrating';
 
@@ -21,11 +26,16 @@ type MascotState = 'workout' | 'watching' | 'angry' | 'celebrating';
 })
 export class Login {
   private readonly themeService = inject(ThemeService);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly theme = this.themeService.theme;
   readonly passwordVisible = signal(false);
-
   readonly mascotState = signal<MascotState>('workout');
+
+  readonly loginError = signal('');
+  readonly isSubmitting = signal(false);
 
   private hasSubmitted = false;
 
@@ -49,10 +59,7 @@ export class Login {
       this.handleFormChanges();
     });
   }
-private readonly router = inject(Router);
 
-readonly loginError = signal('');
-readonly isSubmitting = signal(false);
   toggleTheme(): void {
     this.themeService.toggleTheme();
   }
@@ -89,69 +96,62 @@ readonly isSubmitting = signal(false);
     this.mascotState.set('workout');
   }
 
-  // onSubmit(): void {
-  //   this.hasSubmitted = true;
+  async onSubmit(): Promise<void> {
+    this.loginError.set('');
+    this.hasSubmitted = true;
 
-  //   if (this.loginForm.invalid) {
-  //     this.loginForm.markAllAsTouched();
-  //     this.mascotState.set('angry');
-  //     return;
-  //   }
+    if (this.loginForm.invalid) {
+      this.loginForm.markAllAsTouched();
+      this.mascotState.set('angry');
+      return;
+    }
 
-  //   // Connect Supabase authentication here.
-  //   // On a real authentication failure, set mascotState to 'angry'.
-  //   // On successful authentication, set it to 'celebrating'.
-  // }
+    if (this.isSubmitting()) return;
 
-async onSubmit(): Promise<void> {
-  this.loginError.set('');
+    this.isSubmitting.set(true);
 
-  if (this.loginForm.invalid) {
-    this.loginForm.markAllAsTouched();
-    return;
+    try {
+      await firstValueFrom(
+        this.authService.login({
+          email: this.emailControl.value.trim().toLowerCase(),
+          password: this.passwordControl.value
+        })
+      );
+
+      this.mascotState.set('celebrating');
+
+      const returnUrl =
+        this.route.snapshot.queryParamMap.get('returnUrl');
+
+      const safeReturnUrl =
+        returnUrl?.startsWith('/') && !returnUrl.startsWith('//')
+          ? returnUrl
+          : '/dashboard';
+
+      await this.router.navigateByUrl(safeReturnUrl);
+
+    } catch (error) {
+      const httpError = error as HttpErrorResponse;
+
+      if (httpError.status === 401) {
+        this.loginError.set(
+          'Invalid email or password. Please check your details.'
+        );
+      } else if (httpError.status === 0) {
+        this.loginError.set(
+          'Unable to connect to LIFTR server. Please try again.'
+        );
+      } else {
+        this.loginError.set(
+          httpError.error?.message ||
+          'Something went wrong. Please try again.'
+        );
+      }
+
+      this.mascotState.set('angry');
+
+    } finally {
+      this.isSubmitting.set(false);
+    }
   }
-
-  if (this.isSubmitting()) return;
-
-  const email = this.emailControl.value.trim().toLowerCase();
-  const password = this.passwordControl.value;
-
-  let users: any[] = [];
-
-  try {
-    users = JSON.parse(
-      sessionStorage.getItem('liftr-demo-users') || '[]'
-    );
-  } catch {
-    users = [];
-  }
-
-  const user = users.find(
-    item =>
-      item.email?.toLowerCase() === email &&
-      item.password === password
-  );
-
-  if (!user) {
-    this.loginError.set(
-      'Invalid email or password. Please check your details.'
-    );
-    return;
-  }
-
-  this.isSubmitting.set(true);
-
-  sessionStorage.setItem(
-    'liftr-demo-user',
-    JSON.stringify({
-      fullName: user.fullName,
-      email: user.email
-    })
-  );
-
-  await new Promise(resolve => setTimeout(resolve, 1000));
-
-  await this.router.navigate(['/dashboard']);
-}
-
 }

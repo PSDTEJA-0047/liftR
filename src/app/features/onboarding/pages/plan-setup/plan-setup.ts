@@ -3,11 +3,15 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
 
 import {
   WorkoutPlan,
   WorkoutDay
 } from '../../../../core/workout-plan.model';
+import { environment } from '../../../../environments/environment';
+import { WorkoutsService } from '../../../../core/services/workouts';
 
 type PlanMethod = 'upload' | 'ai' | 'manual' | 'template';
 
@@ -43,6 +47,32 @@ interface ProgressionSettings {
 })
 export class PlanSetup {
   private readonly router = inject(Router);
+  private readonly http = inject(HttpClient);
+  private readonly workoutsService = inject(WorkoutsService);
+  private readonly apiUrl = environment.apiUrl;
+
+  private createdPlanId: string | null = null;
+  private isActivating = false;
+
+  constructor() {
+    void this.loadUserProfile();
+  }
+
+  private async loadUserProfile(): Promise<void> {
+    try {
+      const profile = await firstValueFrom(
+        this.http.get<{
+          goal?: string | null;
+          experienceLevel?: string | null;
+        }>(`${this.apiUrl}/api/user/profile`)
+      );
+
+      if (profile.goal) this.goal.set(profile.goal);
+      if (profile.experienceLevel) this.experience.set(profile.experienceLevel);
+    } catch (error) {
+      console.error('Unable to load user profile:', error);
+    }
+  }
 
   readonly currentStep = signal(1);
   readonly totalSteps = 4;
@@ -440,13 +470,27 @@ export class PlanSetup {
     };
   }
 
+  private getMuscleGroups(workoutName: string): string[] {
+    const name = workoutName.toLowerCase();
+
+    if (name.includes('push')) return ['Chest', 'Shoulders', 'Triceps'];
+    if (name.includes('pull')) return ['Back', 'Biceps'];
+    if (name.includes('leg') || name.includes('squat')) return ['Quadriceps', 'Hamstrings', 'Glutes'];
+    if (name.includes('chest')) return ['Chest'];
+    if (name.includes('back')) return ['Back'];
+    if (name.includes('shoulder')) return ['Shoulders'];
+    if (name.includes('arm')) return ['Biceps', 'Triceps'];
+
+    return ['General'];
+  }
+
   private buildWorkoutPlan(): WorkoutPlan {
     const planDays: WorkoutDay[] = this.days().map((day, index) => ({
       dayNumber: index + 1,
       dayName: day.dayName,
       workoutName: day.workoutName,
       dayType: day.isRestDay ? 'rest' : 'training',
-      muscleGroups: [],
+      muscleGroups: day.isRestDay ? ['Recovery'] : this.getMuscleGroups(day.workoutName),
       exercises: day.isRestDay
         ? []
         : day.exercises
@@ -470,36 +514,87 @@ export class PlanSetup {
     };
   }
 
-  activatePlan(): void {
+  async activatePlan(): Promise<void> {
     this.errorMessage.set('');
     this.successMessage.set('');
+
+    if (this.isActivating) return;
 
     if (!this.isPlanValid()) {
       this.errorMessage.set('Please complete your workout plan first.');
       return;
     }
 
-    const plan = this.buildWorkoutPlan();
-
-    const activationDate = this.getLocalDateKey(new Date());
+    this.isActivating = true;
 
     try {
+      const plan = this.buildWorkoutPlan();
+
+      // Keep training-day, equipment and progression preferences available
+      // to the existing dashboard while its API integration is completed.
+      this.saveTrainingProfile();
+
+      // Preserve body measurements while saving any goal/experience edits.
+      const currentProfile = await firstValueFrom(
+        this.http.get<{
+          age: number | null;
+          heightCm: number | null;
+          currentWeightKg: number | null;
+          goal: string | null;
+          experienceLevel: string | null;
+        }>(`${this.apiUrl}/api/user/profile`)
+      );
+
+      await firstValueFrom(
+        this.http.put(`${this.apiUrl}/api/user/profile`, {
+          age: currentProfile.age,
+          heightCm: currentProfile.heightCm,
+          currentWeightKg: currentProfile.currentWeightKg,
+          goal: this.goal(),
+          experienceLevel: this.experience()
+        })
+      );
+
+      // If activation previously failed, reuse the created plan instead of
+      // creating a duplicate plan on the next attempt.
+      if (!this.createdPlanId) {
+        const created = await firstValueFrom(
+          this.workoutsService.createPlan(plan)
+        );
+
+        this.createdPlanId = created.id;
+      }
+
+      const planId = this.createdPlanId;
+
+      if (!planId) {
+        throw new Error('Workout plan was not created successfully.');
+      }
+
+      const activated = await firstValueFrom(
+        this.workoutsService.activatePlan(planId)
+      );
+
+      const activationDate = this.getLocalDateKey(new Date());
+
+      // Temporary compatibility cache for the current dashboard.
       localStorage.setItem(
         'liftr-active-workout-plan',
         JSON.stringify({
-          plan,
+          plan: activated,
           activationDate
         })
       );
 
       this.successMessage.set('Your training plan is activated!');
-
-      this.router.navigate(['/dashboard']);
+      await this.router.navigate(['/dashboard']);
     } catch (error) {
       console.error('Unable to activate workout plan:', error);
       this.errorMessage.set(
-        'Unable to save your plan. Please try again.'
+        'Unable to save your plan. Please check your connection and try again.'
       );
+    } finally {
+      this.isActivating = false;
     }
   }
 }
