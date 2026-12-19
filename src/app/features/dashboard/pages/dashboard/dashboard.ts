@@ -1419,9 +1419,16 @@ dismissExerciseReminder(exerciseName: string): void {
 
     await this.finishWorkoutSession();
 
+    // The resumed session is now finished. Clear its exercise state and
+    // return the dashboard to the workout assigned to the real calendar day.
     this.pendingWorkout.set(null);
-    localStorage.removeItem('liftr-workout-progress');
+    this.completedSets.set({});
+    this.exerciseWeights.set({});
+    this.setWeights.set({});
     this.pendingSetFlow = null;
+    this.loadDecision.set(null);
+    localStorage.removeItem('liftr-workout-progress');
+    this.persistWorkoutProgress();
   }
 
 
