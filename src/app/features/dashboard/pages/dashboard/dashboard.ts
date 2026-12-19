@@ -1,4 +1,4 @@
-
+﻿
 import {
   Component,
   computed,
@@ -236,7 +236,7 @@ readonly planActivationDate = signal<string | null>(null);
   // ==========================================
 
   readonly dailyMotivation = signal(
-    'Your future PR is built by the work you put in today. Let’s go! 🔥'
+    'Your future PR is built by the work you put in today. Letâ€™s go! ðŸ”¥'
   );
 
   readonly motivationLoading = signal(false);
@@ -663,8 +663,8 @@ private buildDays(): TrainingDay[] {
         dateNumber: date.getDate(),
         isToday: index === 0,
         workout: activePlanDay.workoutName,
-        focus: activePlanDay.muscleGroups.join(' · ') ||
-          (isRestDay ? 'Recovery · Mobility · Recharge' : 'Training'),
+        focus: activePlanDay.muscleGroups.join(' Â· ') ||
+          (isRestDay ? 'Recovery Â· Mobility Â· Recharge' : 'Training'),
         mainLift: exerciseList[0] ?? 'No exercises specified',
         exerciseList: isRestDay
           ? ['Easy walk or light activity', 'Gentle mobility work']
@@ -694,7 +694,7 @@ private buildDays(): TrainingDay[] {
       isToday: index === 0,
       workout: isRestDay ? 'Rest & Recovery' : workoutDetails.workout,
       focus: isRestDay
-        ? 'Recovery · Mobility · Recharge'
+        ? 'Recovery Â· Mobility Â· Recharge'
         : workoutDetails.focus,
       mainLift: isRestDay
         ? 'Recovery focus'
@@ -725,10 +725,10 @@ private buildDays(): TrainingDay[] {
 
       Monday: {
         workout: 'Heavy Bench Day',
-        focus: 'Chest · Shoulders · Triceps',
+        focus: 'Chest Â· Shoulders Â· Triceps',
         mainLift: 'Competition Bench Press',
         exerciseList: [
-          'Competition Bench Press · Main lift',
+          'Competition Bench Press Â· Main lift',
           'Incline Dumbbell Press',
           'Chest-Supported Row',
           'Lateral Raises',
@@ -738,10 +738,10 @@ private buildDays(): TrainingDay[] {
 
       Tuesday: {
         workout: 'Heavy Sumo Deadlift',
-        focus: 'Back · Biceps',
+        focus: 'Back Â· Biceps',
         mainLift: 'Sumo Deadlift',
         exerciseList: [
-          'Sumo Deadlift · Main lift',
+          'Sumo Deadlift Â· Main lift',
           'Lat Pulldown',
           'Chest-Supported Row',
           'Seated Cable Row',
@@ -751,10 +751,10 @@ private buildDays(): TrainingDay[] {
 
       Wednesday: {
         workout: 'Heavy Squat Day',
-        focus: 'Legs · Core',
+        focus: 'Legs Â· Core',
         mainLift: 'Competition Squat',
         exerciseList: [
-          'Competition Squat · Main lift',
+          'Competition Squat Â· Main lift',
           'Leg Press',
           'Romanian Deadlift',
           'Leg Curl',
@@ -764,10 +764,10 @@ private buildDays(): TrainingDay[] {
 
       Thursday: {
         workout: 'Bench Variation',
-        focus: 'Chest · Back',
+        focus: 'Chest Â· Back',
         mainLift: 'Paused Bench Press',
         exerciseList: [
-          'Paused Bench Press · Main lift',
+          'Paused Bench Press Â· Main lift',
           'Incline Dumbbell Press',
           'One-Arm Dumbbell Row',
           'Cable Fly',
@@ -777,10 +777,10 @@ private buildDays(): TrainingDay[] {
 
       Friday: {
         workout: 'Deadlift Variation',
-        focus: 'Shoulders · Arms · Forearms',
+        focus: 'Shoulders Â· Arms Â· Forearms',
         mainLift: 'Romanian Deadlift',
         exerciseList: [
-          'Romanian Deadlift · Main lift',
+          'Romanian Deadlift Â· Main lift',
           'Dumbbell Shoulder Press',
           'Lateral Raises',
           'Hammer Curl',
@@ -791,10 +791,10 @@ private buildDays(): TrainingDay[] {
 
       Saturday: {
         workout: 'Squat Variation',
-        focus: 'Legs · Forearms · Abs',
+        focus: 'Legs Â· Forearms Â· Abs',
         mainLift: 'Paused Squat',
         exerciseList: [
-          'Paused Squat · Main lift',
+          'Paused Squat Â· Main lift',
           'Leg Extension',
           'Seated Leg Curl',
           'Standing Calf Raise',
@@ -805,7 +805,7 @@ private buildDays(): TrainingDay[] {
 
       Sunday: {
         workout: 'Recovery Day',
-        focus: 'Recovery · Mobility · Recharge',
+        focus: 'Recovery Â· Mobility Â· Recharge',
         mainLift: 'Recovery focus',
         exerciseList: [
           'Easy walk or light activity',
@@ -1538,7 +1538,7 @@ Rules:
       console.error('Daily motivation generation failed:', error);
 
       this.dailyMotivation.set(
-        'Your future PR is built by the work you put in today. Let’s go! 🔥'
+        'Your future PR is built by the work you put in today. Letâ€™s go! ðŸ”¥'
       );
 
     } finally {
@@ -1805,7 +1805,7 @@ startWorkoutCreation(): void {
   this.messages.set([
     {
       role: 'model',
-      text: 'Let’s build your workout plan! Tell me your fitness goal, training experience, available equipment, preferred training days and any other requirements.'
+      text: 'Letâ€™s build your workout plan! Tell me your fitness goal, training experience, available equipment, preferred training days and any other requirements.'
     }
   ]);
 
@@ -1994,3 +1994,4 @@ private loadCachedWorkoutPlan(): void {
     }
   }
 }
+
