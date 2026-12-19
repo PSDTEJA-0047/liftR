@@ -412,10 +412,10 @@ readonly planActivationDate = signal<string | null>(null);
       this.days.set(this.buildDays());
     }
 
-    const savedScheduleShift = Number(localStorage.getItem(this.scheduleShiftStorageKey) ?? '0');
-    this.scheduleShiftDays = Number.isInteger(savedScheduleShift) && savedScheduleShift >= 0
-      ? savedScheduleShift
-      : 0;
+    // The active plan stays anchored to the real calendar weekdays.
+    // A missed workout must never move Saturday's workout onto another day.
+    this.scheduleShiftDays = 0;
+    localStorage.setItem(this.scheduleShiftStorageKey, '0');
     this.days.set(this.buildDays());
 
     this.loadWorkoutLogs();
@@ -644,10 +644,7 @@ private buildDays(): TrainingDay[] {
     const dayName = new Intl.DateTimeFormat('en-US', {
       weekday: 'long'
     }).format(date);
-    const scheduleDate = new Date(date.getFullYear(), date.getMonth(), date.getDate() - this.scheduleShiftDays);
-    const scheduleDayName = new Intl.DateTimeFormat('en-US', {
-      weekday: 'long'
-    }).format(scheduleDate);
+    const scheduleDayName = dayName;
 
     const activePlanDay = this.getActivePlanDay(date);
 
@@ -974,10 +971,10 @@ private buildDays(): TrainingDay[] {
 
     const todayKey = this.getLocalDateKey(this.currentDate());
 
-    // Move the entire plan forward by one calendar day. The missed workout
-    // occupies today, and every later workout/rest day moves forward with it.
-    this.scheduleShiftDays += 1;
-    localStorage.setItem(this.scheduleShiftStorageKey, String(this.scheduleShiftDays));
+    // Resume yesterday's session separately. Do not shift the active plan:
+    // today's scheduled workout and all future weekdays remain unchanged.
+    this.scheduleShiftDays = 0;
+    localStorage.setItem(this.scheduleShiftStorageKey, '0');
     this.days.set(this.buildDays());
     this.selectedDayIndex.set(0);
 
@@ -1026,6 +1023,10 @@ private buildDays(): TrainingDay[] {
     }
 
     this.activeWorkoutSessionId = null;
+    this.scheduleShiftDays = 0;
+    localStorage.setItem(this.scheduleShiftStorageKey, '0');
+    this.days.set(this.buildDays());
+    this.selectedDayIndex.set(0);
     this.carryForwardCandidate.set(null);
     this.carryForwardPromptOpen.set(false);
     this.pendingWorkout.set(null);
@@ -1762,14 +1763,9 @@ private getActivePlanDay(date: Date): WorkoutDay | null {
   // Continue/skip shifts the schedule, so resolve the weekday against the
   // shifted date. Plans that store real weekday names must show that day's
   // workout (e.g. Saturday must not display Monday).
-  const scheduleDate = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate() - this.scheduleShiftDays
-  );
   const weekday = new Intl.DateTimeFormat('en-US', {
     weekday: 'long'
-  }).format(scheduleDate).toLowerCase();
+  }).format(date).toLowerCase();
 
   const weekdayPlanDay = plan.days.find(day =>
     String(day.dayName ?? '').trim().toLowerCase() === weekday
