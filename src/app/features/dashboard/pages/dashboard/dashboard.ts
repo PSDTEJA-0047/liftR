@@ -1,4 +1,4 @@
-﻿
+
 import {
   Component,
   computed,
@@ -52,6 +52,7 @@ interface PendingWorkout {
   mainLift: string;
   exerciseList: string[];
   isRestDay?: boolean;
+  isCarryForward?: boolean;
 }
 
 interface ChatMessage {
@@ -881,12 +882,31 @@ private buildDays(): TrainingDay[] {
       }
 
       if (savedDate === todayKey) {
+        const isDifferentWorkout =
+          saved.snapshot?.workout &&
+          saved.snapshot.workout !== this.todayWorkout().workout;
+
+        if (isDifferentWorkout && !saved.snapshot?.isCarryForward) {
+          this.carryForwardCandidate.set({
+            snapshot: saved.snapshot,
+            completedSets,
+            weights,
+            setWeights,
+            sourceDate: todayKey
+          });
+          this.carryForwardPromptOpen.set(true);
+          return;
+        }
+
+        if (saved.snapshot?.isCarryForward) {
+          this.pendingWorkout.set(saved.snapshot);
+        } else {
+          this.pendingWorkout.set(null);
+        }
+
         this.completedSets.set(completedSets);
         this.exerciseWeights.set(weights);
         this.setWeights.set(setWeights);
-        if (saved.snapshot?.date === todayKey && saved.snapshot.workout !== this.todayWorkout().workout) {
-          this.pendingWorkout.set(saved.snapshot);
-        }
       }
     } catch (error) {
       console.warn('Unable to restore workout progress:', error);
@@ -978,7 +998,7 @@ private buildDays(): TrainingDay[] {
     this.days.set(this.buildDays());
     this.selectedDayIndex.set(0);
 
-    this.pendingWorkout.set({ ...candidate.snapshot, date: todayKey });
+    this.pendingWorkout.set({ ...candidate.snapshot, date: todayKey, isCarryForward: true });
     this.completedSets.set({ ...candidate.completedSets });
     this.exerciseWeights.set({ ...candidate.weights });
     this.setWeights.set({ ...candidate.setWeights });
@@ -1994,4 +2014,3 @@ private loadCachedWorkoutPlan(): void {
     }
   }
 }
-
