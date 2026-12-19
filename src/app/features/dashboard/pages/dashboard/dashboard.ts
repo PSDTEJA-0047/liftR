@@ -1784,7 +1784,7 @@ private getActivePlanDay(date: Date): WorkoutDay | null {
   const [year, month, day] = activationDate.split('-').map(Number);
   const start = new Date(year, month - 1, day);
   const difference = Math.round(
-    (scheduleDate.getTime() - start.getTime()) / 86400000
+    (date.getTime() - start.getTime()) / 86400000
   );
   const cycleLength = Math.max(1, Number(plan.cycleLength) || plan.days.length);
   const cycleIndex =
