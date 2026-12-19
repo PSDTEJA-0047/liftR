@@ -77,7 +77,6 @@ interface PendingSetFlow {
   exerciseIndex: number;
   setIndex: number;
   nextSetIndex: number | null;
-  shouldRest: boolean;
 }
 
 interface LoadDecision {
@@ -178,14 +177,10 @@ readonly planActivationDate = signal<string | null>(null);
   readonly exerciseWeights = signal<Record<number, number>>({});
   readonly setWeights = signal<Record<string, number>>({});
   readonly completedSets = signal<Record<string, boolean>>({});
-  readonly restTimerRemaining = signal(0);
   readonly loadDecision = signal<LoadDecision | null>(null);
   readonly customNextWeight = signal<number | null>(null);
-  readonly restPopupOpen = signal(false);
-  readonly restTimerFinished = signal(false);
   readonly loadIncrementKg = signal(2.5);
   private pendingSetFlow: PendingSetFlow | null = null;
-  private restTimerInterval?: ReturnType<typeof setInterval>;
 
   readonly restDayOptions = [
     'Monday',
@@ -424,12 +419,11 @@ readonly planActivationDate = signal<string | null>(null);
     this.days.set(this.buildDays());
 
     this.loadWorkoutLogs();
-    this.loadActiveWorkoutPlan();
-    this.restoreWorkoutProgress();
+    // Restore workout progress only after the active plan has loaded.
+    // Otherwise the fallback weekday schedule can be restored first and
+    // overwrite today's actual workout from the saved plan.
+    void this.loadActiveWorkoutPlan();
     this.loadExerciseReminders();
-    if (!this.carryForwardPromptOpen()) {
-      this.persistWorkoutProgress();
-    }
     void this.loadDailyMotivation();
 
     this.dateRefreshInterval = setInterval(() => {
@@ -1040,9 +1034,6 @@ private buildDays(): TrainingDay[] {
     this.setWeights.set({});
     this.pendingSetFlow = null;
     this.loadDecision.set(null);
-    this.restPopupOpen.set(false);
-    if (this.restTimerInterval) clearInterval(this.restTimerInterval);
-    this.restTimerInterval = undefined;
     localStorage.removeItem('liftr-workout-progress');
     this.persistWorkoutProgress();
   }
@@ -1091,8 +1082,6 @@ private buildDays(): TrainingDay[] {
       exerciseIndex,
       setIndex,
       nextSetIndex,
-      // Rest after every completed set, including plans with 5+ sets.
-      shouldRest: true
     };
 
     this.persistWorkoutProgress();
@@ -1103,7 +1092,7 @@ private buildDays(): TrainingDay[] {
       const progression = this.activeWorkoutPlan()?.progression;
 
       if (progression?.enabled === false) {
-        this.startRestTimer(exercise.restSeconds);
+        this.pendingSetFlow = null;
         return;
       }
 
@@ -1127,17 +1116,15 @@ private buildDays(): TrainingDay[] {
       return;
     }
 
-    if (this.pendingSetFlow.shouldRest) {
-      this.startRestTimer(exercise.restSeconds);
-      return;
-    }
-
-    if (this.workoutProgress().percentage === 100) this.finishWorkout();
     this.pendingSetFlow = null;
+    if (this.workoutProgress().percentage === 100) {
+      void this.finishWorkout();
+    }
   }
 
   hasWorkoutPopupOpen(): boolean {
-    return this.loadDecision() !== null || this.restPopupOpen();
+    // Only the next-set load decision can block set interaction.
+    return this.loadDecision() !== null;
   }
 
 
@@ -1174,12 +1161,7 @@ private buildDays(): TrainingDay[] {
     this.persistWorkoutProgress();
     void this.syncWorkoutSession();
 
-    const flow = this.pendingSetFlow;
-    if (flow?.shouldRest) {
-      this.startRestTimer(this.workoutExercises()[flow.exerciseIndex]?.restSeconds ?? 90);
-    } else {
-      this.pendingSetFlow = null;
-    }
+    this.pendingSetFlow = null;
   }
 private readonly reminderStorageKey = 'liftr-exercise-reminders';
 
@@ -1403,41 +1385,6 @@ dismissExerciseReminder(exerciseName: string): void {
     this.expandedExerciseIndex.update(current => current === index ? null : index);
   }
 
-  startRestTimer(seconds: number): void {
-    if (this.restTimerInterval) clearInterval(this.restTimerInterval);
-    this.restTimerFinished.set(false);
-    this.restPopupOpen.set(true);
-    this.restTimerRemaining.set(Math.max(1, seconds));
-    this.restTimerInterval = setInterval(() => {
-      const next = this.restTimerRemaining() - 1;
-      if (next <= 0) {
-        this.restTimerRemaining.set(0);
-        this.restTimerFinished.set(true);
-        if (this.restTimerInterval) clearInterval(this.restTimerInterval);
-        this.restTimerInterval = undefined;
-      } else {
-        this.restTimerRemaining.set(next);
-      }
-    }, 1000);
-  }
-
-  closeRestPopup(): void {
-    if (this.restTimerInterval) clearInterval(this.restTimerInterval);
-    this.restTimerInterval = undefined;
-    this.restPopupOpen.set(false);
-    this.restTimerRemaining.set(0);
-    this.restTimerFinished.set(false);
-    this.pendingSetFlow = null;
-    if (this.workoutProgress().percentage === 100) this.finishWorkout();
-  }
-
-  stopRestTimer(): void {
-    if (this.restTimerInterval) clearInterval(this.restTimerInterval);
-    this.restTimerInterval = undefined;
-    this.restTimerRemaining.set(0);
-    this.restTimerFinished.set(true);
-  }
-
   private getRepCountForLogging(reps: string): number {
     const matches = reps.match(/\d+/g);
     return matches?.length ? Number(matches[matches.length - 1]) : 0;
@@ -1476,10 +1423,6 @@ dismissExerciseReminder(exerciseName: string): void {
     this.pendingSetFlow = null;
   }
 
-
-  formatRestTimer(seconds: number): string {
-    return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
-  }
 
   toggleTodayWorkout(): void {
     this.todayWorkoutExpanded.update(expanded => !expanded);
@@ -1812,24 +1755,44 @@ private getActivePlanDay(date: Date): WorkoutDay | null {
   const plan = this.activeWorkoutPlan();
   const activationDate = this.planActivationDate();
 
-  if (!plan || !activationDate || plan.days.length === 0) {
+  if (!plan || plan.days.length === 0) {
     return null;
   }
 
-  const start = new Date(`${activationDate}T00:00:00`);
-  const current = new Date(
+  // Continue/skip shifts the schedule, so resolve the weekday against the
+  // shifted date. Plans that store real weekday names must show that day's
+  // workout (e.g. Saturday must not display Monday).
+  const scheduleDate = new Date(
     date.getFullYear(),
     date.getMonth(),
     date.getDate() - this.scheduleShiftDays
   );
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long'
+  }).format(scheduleDate).toLowerCase();
 
-  const difference = Math.round(
-    (current.getTime() - start.getTime()) / 86400000
+  const weekdayPlanDay = plan.days.find(day =>
+    String(day.dayName ?? '').trim().toLowerCase() === weekday
   );
 
+  if (weekdayPlanDay) {
+    return weekdayPlanDay;
+  }
+
+  // Backward-compatible fallback for cycle-based plans whose day names are
+  // labels such as "Day 1", "Workout A", etc.
+  if (!activationDate) {
+    return plan.days[0] ?? null;
+  }
+
+  const [year, month, day] = activationDate.split('-').map(Number);
+  const start = new Date(year, month - 1, day);
+  const difference = Math.round(
+    (scheduleDate.getTime() - start.getTime()) / 86400000
+  );
+  const cycleLength = Math.max(1, Number(plan.cycleLength) || plan.days.length);
   const cycleIndex =
-    ((difference % plan.cycleLength) + plan.cycleLength) %
-    plan.cycleLength;
+    ((difference % cycleLength) + cycleLength) % cycleLength;
 
   return plan.days[cycleIndex] ?? null;
 }
@@ -1915,6 +1878,7 @@ private async loadActiveWorkoutPlan(): Promise<void> {
       this.activeWorkoutPlan.set(activePlan);
       this.planActivationDate.set(activationDate);
       this.days.set(this.buildDays());
+      this.restoreWorkoutProgress();
       if (!this.carryForwardPromptOpen()) this.persistWorkoutProgress();
       await this.restoreWorkoutSessionFromApi();
 
@@ -1933,6 +1897,7 @@ private async loadActiveWorkoutPlan(): Promise<void> {
       this.planActivationDate.set(null);
       localStorage.removeItem('liftr-active-workout-plan');
       this.days.set(this.buildDays());
+      this.restoreWorkoutProgress();
       if (!this.carryForwardPromptOpen()) this.persistWorkoutProgress();
       await this.restoreWorkoutSessionFromApi();
       return;
@@ -1942,6 +1907,10 @@ private async loadActiveWorkoutPlan(): Promise<void> {
 
     // Temporary offline fallback keeps the dashboard usable if the API is down.
     this.loadCachedWorkoutPlan();
+    this.days.set(this.buildDays());
+    this.restoreWorkoutProgress();
+    if (!this.carryForwardPromptOpen()) this.persistWorkoutProgress();
+    await this.restoreWorkoutSessionFromApi();
   }
 }
 
@@ -2020,6 +1989,5 @@ private loadCachedWorkoutPlan(): void {
     if (this.dateRefreshInterval) {
       clearInterval(this.dateRefreshInterval);
     }
-    this.stopRestTimer();
   }
 }
